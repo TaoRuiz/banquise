@@ -26,8 +26,8 @@ Le POC n'a pas à tout trancher : il montre des apps qui communiquent et font le
 | Inventaire du parc (VM, clients, apps) | NetBox | WF 1, 4 |
 | Secrets | Passbolt | WF 1, 2, 4 |
 | Supervision | Icinga 2 + Icinga Web 2 + module **Director** | WF 1, 3, 4 |
-| Procédures génériques | BookStack | WF 2 seulement (optionnel) |
-| Automatisation | Ansible (lancé **depuis l'hôte**) | WF 1, 2, 4 |
+| Procédures génériques | BookStack (démarré avec le banc) | WF 2 |
+| Automatisation | Ansible (lancé depuis le conteneur `ansible` du banc, qui joue le poste d'admin sys) | WF 1, 2, 4 |
 | Colle | repo `ops` en Python (ce que tu vas écrire) | tous |
 
 ## 3. Règles non négociables
@@ -75,7 +75,7 @@ ops/
 
 Principes :
 - Les **actions** sont des fonctions Python bien nommées, réutilisées telles quelles par la CLI, Ansible et le webhook. Une future surcouche MCP les exposerait aussi, mais **pas dans ce POC** (le mentionner seulement dans le README).
-- Le rôle Ansible `ops_sync` appelle la CLI `ops` installée sur l'hôte (`ansible.builtin.command`), avec les jetons passés par l'environnement, pas en argument.
+- Le rôle Ansible `ops_sync` appelle la CLI `ops` installée sur la machine qui lance Ansible (`ansible.builtin.command`), avec les jetons passés par l'environnement, pas en argument.
 - Intégration dans un playbook existant, objectif visible dans la démo :
 
 ```yaml
@@ -122,7 +122,7 @@ Cas 1 et 2 (dev + Claude Code qui renseigne la tâche, le temps et la doc, aprè
 
 ## 6. Banc de démo (docker compose)
 
-- Un seul `demo/docker-compose.yml` : OpenProject (image all-in-one), NetBox (s'inspirer de `netbox-community/netbox-docker`), Passbolt + MariaDB, Icinga 2 + Icinga Web 2 + Director + base. BookStack en profil compose optionnel (`--profile wf2`).
+- Un seul `demo/docker-compose.yml` : OpenProject (image all-in-one), NetBox (s'inspirer de `netbox-community/netbox-docker`), Passbolt + MariaDB, Icinga 2 + Icinga Web 2 + Director + base, BookStack + MariaDB, et un conteneur `ansible` (Python + ansible-core, repo monté dans `/workspace`) qui lance les playbooks.
 - Prévoir **8 à 16 Go de RAM**. Ajouter des healthchecks et un script d'attente.
 - Icinga en Docker est moins standard : s'il bloque plus d'une heure, proposer l'alternative d'une petite VM Debian avec les paquets officiels, et me demander.
 - `seed.py` crée les jetons d'API si possible, sinon le README explique où les créer à la main (une fois).
@@ -169,3 +169,22 @@ Ne pas implémenter, mais lister dans le README :
 - Import automatique NetBox → Icinga Director (NetBox seule source de vérité) : piste v2.
 - Surcouche MCP / portail, synchro LDAP/AD (groupes OpenProject = édition Enterprise), Semaphore UI : plus tard.
 - Autres cas : arrivée/départ collaborateur, mise en prod, renouvellements (certifs, domaines, MAJ sécu), changement d'infra, reporting temps/facturation.
+
+## 11. État d'avancement (à mettre à jour avant chaque commit)
+
+Sert à interrompre puis reprendre le travail. Branche en cours : `feat/project_init`.
+
+**Fait**
+- `CLAUDE.md` : langue (code en anglais, commentaires et docs en français), commentaires détaillés.
+- `.gitignore` (`.env`, `reports/`, Python, `.idea/`).
+- Étape 1, partie 1 : `demo/docker-compose.yml` avec OpenProject 18, NetBox v4.7 (+ worker, PostgreSQL, 2 Valkey), Passbolt CE 5.19 (+ MariaDB), BookStack v26.12 (+ MariaDB) et le conteneur `ansible` (`demo/ansible-runner/Dockerfile`). Secrets internes dans `demo/.env` (modèle : `demo/.env.example`). Tous les services passent `healthy`, les 4 UI répondent en HTTP 200. Lancement décrit dans le README.
+
+**Décisions prises**
+- Ansible tourne dans le conteneur `ansible` du banc et non sur l'hôte.
+- BookStack démarre avec le banc (plus de profil optionnel).
+- Passbolt servi en HTTP (`PASSBOLT_SSL_FORCE=false`) pour éviter un certificat auto-signé sur la machine de démo.
+
+**Reste à faire pour l'étape 1**
+- Icinga 2 + Icinga Web 2 + Director dans le compose.
+- Création du compte admin Passbolt et obtention des jetons d'API (OpenProject, NetBox, Passbolt, BookStack, Icinga Director).
+- Script d'attente du démarrage complet.

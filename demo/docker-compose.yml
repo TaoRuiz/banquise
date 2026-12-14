@@ -1,0 +1,253 @@
+# Banc de démo du POC « ops ».
+#
+# Ce compose sert UNIQUEMENT à la démonstration : en production, les outils
+# tournent sur leurs propres serveurs, sans Docker.
+#
+# Les mots de passe internes (bases, clés d'application) sont lus dans
+# demo/.env, non commité : copier demo/.env.example puis remplir les valeurs.
+#
+# Ports exposés sur l'hôte :
+#   OpenProject  http://localhost:8080
+#   NetBox       http://localhost:8000
+#   Passbolt     http://localhost:8082
+#   BookStack    http://localhost:6875
+
+name: ops-demo
+
+services:
+
+  # ---------------------------------------------------------------------------
+  # OpenProject : projets, tâches, temps passé, wiki client.
+  # Image « all-in-one » : base PostgreSQL et memcached sont incluses dans le
+  # conteneur, ce qui suffit largement pour une démo.
+  # ---------------------------------------------------------------------------
+  openproject:
+    image: openproject/openproject:18
+    environment:
+      SECRET_KEY_BASE: ${OPENPROJECT_SECRET_KEY_BASE:?à définir dans demo/.env}
+      # Doit correspondre à l'URL utilisée dans le navigateur, sinon
+      # OpenProject refuse les requêtes (protection contre l'usurpation d'hôte).
+      OPENPROJECT_HOST__NAME: localhost:8080
+      OPENPROJECT_HTTPS: "false"
+      OPENPROJECT_DEFAULT__LANGUAGE: fr
+      # Mot de passe du compte « admin » créé au premier démarrage, sans
+      # changement forcé à la première connexion (gain de temps en démo).
+      OPENPROJECT_SEED_ADMIN_USER_PASSWORD: ${OPENPROJECT_ADMIN_PASSWORD:?à définir dans demo/.env}
+      OPENPROJECT_SEED_ADMIN_USER_PASSWORD_RESET: "false"
+    ports:
+      - "8080:80"
+    volumes:
+      - openproject-pgdata:/var/openproject/pgdata
+      - openproject-assets:/var/openproject/assets
+    healthcheck:
+      # Le premier démarrage (migrations + données initiales) prend plusieurs
+      # minutes : start_period large pour ne pas le déclarer en échec trop tôt.
+      test: ["CMD-SHELL", "curl -fs http://localhost:80/health_checks/default || exit 1"]
+      start_period: 300s
+      interval: 15s
+      timeout: 5s
+      retries: 10
+
+  # ---------------------------------------------------------------------------
+  # NetBox : inventaire du parc (clients = tenants, VM, applications).
+  # Repris du projet officiel netbox-community/netbox-docker, simplifié :
+  # l'image embarque déjà une configuration pilotée par variables d'environnement.
+  # ---------------------------------------------------------------------------
+  netbox:
+    image: netboxcommunity/netbox:v4.7
+    depends_on:
+      netbox-postgres:
+        condition: service_healthy
+      netbox-redis:
+        condition: service_healthy
+      netbox-redis-cache:
+        condition: service_healthy
+    environment: &netbox-environment
+      DB_HOST: netbox-postgres
+      DB_NAME: netbox
+      DB_USER: netbox
+      DB_PASSWORD: ${NETBOX_DB_PASSWORD:?à définir dans demo/.env}
+      REDIS_HOST: netbox-redis
+      REDIS_PASSWORD: ${NETBOX_REDIS_PASSWORD:?à définir dans demo/.env}
+      REDIS_DATABASE: 0
+      REDIS_CACHE_HOST: netbox-redis-cache
+      REDIS_CACHE_PASSWORD: ${NETBOX_REDIS_PASSWORD}
+      REDIS_CACHE_DATABASE: 1
+      SECRET_KEY: ${NETBOX_SECRET_KEY:?à définir dans demo/.env}
+      # Clé servant à hacher les jetons d'API (obligatoire depuis NetBox 4.5).
+      API_TOKEN_PEPPER_1: ${NETBOX_API_TOKEN_PEPPER:?à définir dans demo/.env}
+      # Création automatique du compte administrateur au premier démarrage.
+      SKIP_SUPERUSER: "false"
+      SUPERUSER_NAME: admin
+      SUPERUSER_EMAIL: admin@example.com
+      SUPERUSER_PASSWORD: ${NETBOX_ADMIN_PASSWORD:?à définir dans demo/.env}
+    ports:
+      - "8000:8080"
+    volumes:
+      - netbox-media:/opt/netbox/netbox/media
+    healthcheck:
+      # Le premier démarrage applique toutes les migrations de la base :
+      # plusieurs minutes, d'où un start_period large.
+      test: /opt/netbox/health.sh
+      start_period: 300s
+      interval: 15s
+      timeout: 3s
+
+  # Exécute les tâches de fond de NetBox (webhooks, scripts).
+  netbox-worker:
+    image: netboxcommunity/netbox:v4.7
+    depends_on:
+      netbox:
+        condition: service_healthy
+    environment: *netbox-environment
+    command: ["/opt/netbox/venv/bin/python", "/opt/netbox/netbox/manage.py", "rqworker"]
+    healthcheck:
+      test: ps -aux | grep -v grep | grep -q rqworker || exit 1
+      start_period: 20s
+      interval: 15s
+      timeout: 3s
+
+  netbox-postgres:
+    image: postgres:18-alpine
+    environment:
+      POSTGRES_DB: netbox
+      POSTGRES_USER: netbox
+      POSTGRES_PASSWORD: ${NETBOX_DB_PASSWORD}
+    volumes:
+      - netbox-postgres:/var/lib/postgresql
+    healthcheck:
+      test: pg_isready -q -t 2 -d netbox -U netbox
+      start_period: 20s
+      interval: 10s
+      timeout: 30s
+      retries: 5
+
+  # Deux instances Valkey (fork libre de Redis), comme dans netbox-docker :
+  # l'une pour la file de tâches, l'autre pour le cache.
+  netbox-redis:
+    image: valkey/valkey:9.1-alpine
+    command: ["sh", "-c", "valkey-server --appendonly yes --requirepass \"$$REDIS_PASSWORD\""]
+    environment:
+      REDIS_PASSWORD: ${NETBOX_REDIS_PASSWORD}
+    volumes:
+      - netbox-redis:/data
+    healthcheck: &valkey-healthcheck
+      test: '[ "$$(valkey-cli --pass "$$REDIS_PASSWORD" ping)" = "PONG" ]'
+      start_period: 5s
+      interval: 1s
+      timeout: 3s
+      retries: 5
+
+  netbox-redis-cache:
+    image: valkey/valkey:9.1-alpine
+    command: ["sh", "-c", "valkey-server --requirepass \"$$REDIS_PASSWORD\""]
+    environment:
+      REDIS_PASSWORD: ${NETBOX_REDIS_PASSWORD}
+    healthcheck: *valkey-healthcheck
+
+  # ---------------------------------------------------------------------------
+  # Passbolt (édition communautaire) : coffre-fort des mots de passe.
+  # Servi en HTTP simple pour éviter un certificat auto-signé : acceptable
+  # uniquement parce que tout reste sur la machine de démo.
+  # ---------------------------------------------------------------------------
+  passbolt:
+    image: passbolt/passbolt:5.19.0-1-ce
+    depends_on:
+      passbolt-db:
+        condition: service_healthy
+    environment:
+      APP_FULL_BASE_URL: http://localhost:8082
+      PASSBOLT_SSL_FORCE: "false"
+      DATASOURCES_DEFAULT_HOST: passbolt-db
+      DATASOURCES_DEFAULT_USERNAME: passbolt
+      DATASOURCES_DEFAULT_PASSWORD: ${PASSBOLT_DB_PASSWORD:?à définir dans demo/.env}
+      DATASOURCES_DEFAULT_DATABASE: passbolt
+    ports:
+      - "8082:80"
+    volumes:
+      # Clés GPG et JWT du serveur : à conserver, sinon les comptes existants
+      # ne peuvent plus s'authentifier.
+      - passbolt-gpg:/etc/passbolt/gpg
+      - passbolt-jwt:/etc/passbolt/jwt
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fs http://localhost/healthcheck/status.json || exit 1"]
+      start_period: 60s
+      interval: 15s
+      timeout: 5s
+      retries: 10
+
+  passbolt-db:
+    image: mariadb:10.11
+    environment:
+      MARIADB_RANDOM_ROOT_PASSWORD: "true"
+      MARIADB_DATABASE: passbolt
+      MARIADB_USER: passbolt
+      MARIADB_PASSWORD: ${PASSBOLT_DB_PASSWORD}
+    volumes:
+      - passbolt-db:/var/lib/mysql
+    healthcheck: &mariadb-healthcheck
+      test: ["CMD", "healthcheck.sh", "--connect", "--innodb_initialized"]
+      start_period: 20s
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  # ---------------------------------------------------------------------------
+  # BookStack : procédures génériques (support client, WF 2).
+  # Compte par défaut : admin@admin.com / password (à changer à la 1re connexion).
+  # ---------------------------------------------------------------------------
+  bookstack:
+    image: lscr.io/linuxserver/bookstack:v26.12-ls304
+    depends_on:
+      bookstack-db:
+        condition: service_healthy
+    environment:
+      TZ: Europe/Paris
+      APP_URL: http://localhost:6875
+      APP_KEY: ${BOOKSTACK_APP_KEY:?à définir dans demo/.env}
+      DB_HOST: bookstack-db
+      DB_PORT: 3306
+      DB_DATABASE: bookstack
+      DB_USERNAME: bookstack
+      DB_PASSWORD: ${BOOKSTACK_DB_PASSWORD:?à définir dans demo/.env}
+    ports:
+      - "6875:80"
+    volumes:
+      - bookstack-config:/config
+
+  bookstack-db:
+    image: mariadb:10.11
+    environment:
+      MARIADB_RANDOM_ROOT_PASSWORD: "true"
+      MARIADB_DATABASE: bookstack
+      MARIADB_USER: bookstack
+      MARIADB_PASSWORD: ${BOOKSTACK_DB_PASSWORD}
+    volumes:
+      - bookstack-db:/var/lib/mysql
+    healthcheck: *mariadb-healthcheck
+
+  # ---------------------------------------------------------------------------
+  # Machine d'automatisation : joue le rôle du poste d'admin sys qui lance
+  # les playbooks Ansible. Le repo est monté dans /workspace pour que les
+  # modifications faites sur l'hôte soient visibles immédiatement.
+  # Utilisation : docker compose exec ansible bash
+  # ---------------------------------------------------------------------------
+  ansible:
+    build: ./ansible-runner
+    working_dir: /workspace
+    volumes:
+      - ..:/workspace
+    # Aucun service à lancer : le conteneur reste simplement disponible.
+    command: ["sleep", "infinity"]
+
+volumes:
+  openproject-pgdata:
+  openproject-assets:
+  netbox-media:
+  netbox-postgres:
+  netbox-redis:
+  passbolt-gpg:
+  passbolt-jwt:
+  passbolt-db:
+  bookstack-config:
+  bookstack-db:
