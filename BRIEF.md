@@ -180,6 +180,7 @@ Sert à interrompre puis reprendre le travail. Branche en cours : `feat/project_
 - Étape 1, partie 1 : `demo/docker-compose.yml` avec OpenProject 18, NetBox v4.7 (+ worker, PostgreSQL, 2 Valkey), Passbolt CE 5.19 (+ MariaDB), BookStack v26.12 (+ MariaDB) et le conteneur `ansible` (`demo/ansible-runner/Dockerfile`). Secrets internes dans `demo/.env` (modèle : `demo/.env.example`). Tous les services passent `healthy`, les 4 UI répondent en HTTP 200. Lancement décrit dans le README.
 - Étape 1, partie 2 : Icinga dans le compose, en images officielles : `icinga2` 2.16 (maître, API 5665), `icingadb` 1.6 + `icingadb-redis` (Valkey), `icinga-db` (MariaDB avec les bases icingadb, icingaweb, director), `icingaweb2` 2.14 (modules Icinga DB Web + Director, configurés par variables d'environnement) sur le port 8083, et `director-init` (une seule exécution : migrations, kickstart, premier déploiement). Scripts du banc dans `demo/icinga/`. Vérifié : connexion Icinga Web OK, API REST Director OK (zones importées), déploiement Director OK.
 - Étape 1, partie 3 : jetons d'API OpenProject, NetBox et BookStack dans `.env`, chacun vérifié par un appel à son API.
+- Étape 1, partie 4 : compte admin Passbolt `admin@example.com` créé en CLI et activé dans le navigateur (commande dans le README). Phrase de passe connue de l'utilisateur seulement, jamais stockée dans le repo.
 
 **Décisions prises**
 - Ansible tourne dans le conteneur `ansible` du banc et non sur l'hôte.
@@ -192,5 +193,6 @@ Sert à interrompre puis reprendre le travail. Branche en cours : `feat/project_
 - Jetons d'API créés par `demo/create-api-tokens.sh` (console Rails pour OpenProject, API « provision » pour NetBox, console Laravel pour BookStack) et rangés dans `.env` à la racine (modèle : `.env.example`). Script idempotent, valeurs jamais affichées. Icinga Director : identifiants `icingaadmin` pour l'instant.
 - Une même branche `feat/project_init` pour le banc (« init ») et la mise en place des outils (« initial setup »).
 
-**Reste à faire pour l'étape 1**
-- Création du compte admin Passbolt (CLI du conteneur, puis activation dans le navigateur avec l'extension Passbolt) et accès API Passbolt.
+**Étape 1 terminée.** L'accès API Passbolt pour `ops` (clé GPG d'un compte, go-passbolt-cli) relève du risque n° 2 et sera traité à l'étape 2.
+
+**Prochaine étape : étape 2 (connecteurs, `ops ping <outil>`, réponses aux 4 risques de la section 7).**

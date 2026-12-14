@@ -20,11 +20,22 @@ docker compose up -d --build --wait
 |---|---|---|
 | OpenProject | http://localhost:8080 | `admin` / `OPENPROJECT_ADMIN_PASSWORD` |
 | NetBox | http://localhost:8000 | `admin` / `NETBOX_ADMIN_PASSWORD` |
-| Passbolt | http://localhost:8082 | compte admin à créer (étape à venir) |
+| Passbolt | http://localhost:8082 | `admin@example.com`, avec l'extension Passbolt du navigateur (voir ci-dessous) |
 | BookStack | http://localhost:6875 | `admin@admin.com` / `password` |
 | Icinga Web 2 (+ Director) | http://localhost:8083 | `icingaadmin` / `ICINGAWEB_ADMIN_PASSWORD` |
 
 Les mots de passe se lisent dans `demo/.env` (par exemple : `grep ADMIN_PASSWORD demo/.env`).
+
+### Compte admin Passbolt
+
+Passbolt chiffre les secrets côté navigateur : le compte doit être activé avec l'extension Passbolt.
+
+```bash
+cd demo
+docker compose exec passbolt su -m -c "/usr/share/php/passbolt/bin/cake passbolt register_user -u admin@example.com -f Admin -l Demo -r admin" -s /bin/sh www-data
+```
+
+Ouvrir le lien affiché dans le navigateur équipé de l'extension, puis choisir une phrase de passe et conserver le kit de récupération.
 
 ### Jetons d'API
 
