@@ -186,7 +186,8 @@ Sert à interrompre puis reprendre le travail. Branche en cours : `feat/project_
 - Passbolt servi en HTTP (`PASSBOLT_SSL_FORCE=false`) pour éviter un certificat auto-signé sur la machine de démo.
 - Icinga en Docker avec Icinga DB (l'ancien backend IDO est obsolète). Un seul utilisateur d'API Icinga 2 (`icingaweb`) pour Icinga Web 2 et Director. Pas de démon Director (inutile pour créer des hosts et déployer via l'API).
 - Mots de passe du banc générés aléatoirement dans `demo/.env` (on garde ceux-là pour l'instant).
+- Pas de script d'attente : `docker compose up -d --wait` attend que tous les services soient `healthy`.
+- Icinga DB conservé (≈ 50 Mo) pour voir l'état des hosts et la panne dans Icinga Web pendant la démo.
 
 **Reste à faire pour l'étape 1**
 - Création du compte admin Passbolt et obtention des jetons d'API (OpenProject, NetBox, Passbolt, BookStack, Icinga Director).
-- Script d'attente du démarrage complet.

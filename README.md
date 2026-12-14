@@ -12,8 +12,8 @@ Prérequis : Docker avec le plugin compose, 16 Go de RAM.
 ```bash
 cd demo
 cp .env.example .env          # puis remplacer chaque « changeme » (voir les commentaires du fichier)
-docker compose up -d --build  # le premier démarrage prend plusieurs minutes
-docker compose ps             # attendre que tous les services soient « healthy »
+# --wait rend la main quand tous les services sont « healthy » (plusieurs minutes au premier démarrage)
+docker compose up -d --build --wait
 ```
 
 | Outil | URL | Compte |
