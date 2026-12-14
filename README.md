@@ -26,6 +26,16 @@ docker compose up -d --build --wait
 
 Les mots de passe se lisent dans `demo/.env` (par exemple : `grep ADMIN_PASSWORD demo/.env`).
 
+### Jetons d'API
+
+Une fois le banc démarré, depuis la racine du repo :
+
+```bash
+demo/create-api-tokens.sh   # crée les jetons OpenProject, NetBox et BookStack dans .env
+```
+
+Le script ne recrée pas un jeton déjà présent dans `.env` et n'affiche jamais les valeurs.
+
 La machine qui lance Ansible est le conteneur `ansible` :
 
 ```bash
