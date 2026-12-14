@@ -11,6 +11,7 @@
 #   NetBox       http://localhost:8000
 #   Passbolt     http://localhost:8082
 #   BookStack    http://localhost:6875
+#   Icinga Web 2 http://localhost:8083
 
 name: ops-demo
 
@@ -227,6 +228,168 @@ services:
     healthcheck: *mariadb-healthcheck
 
   # ---------------------------------------------------------------------------
+  # Icinga : supervision. Cinq briques, toutes en images officielles Icinga :
+  #   icinga2          moteur de supervision (exécute les sondes, expose l'API)
+  #   icingadb-redis   tampon où Icinga 2 publie l'état courant
+  #   icingadb         démon qui recopie cet état dans la base SQL
+  #   icinga-db        MariaDB : bases icingadb, icingaweb et director
+  #   icingaweb2       interface web, avec les modules Icinga DB Web et Director
+  # Le service director-init, lancé une seule fois, prépare Director.
+  # ---------------------------------------------------------------------------
+  icinga2:
+    image: icinga/icinga2:2.16
+    hostname: icinga2
+    environment:
+      # Au premier démarrage, configure ce nœud comme maître (certificats,
+      # API sur le port 5665). Le nom « icinga2 » est repris par Director.
+      ICINGA_MASTER: "1"
+      ICINGA_CN: icinga2
+      ICINGA_API_PASSWORD: ${ICINGA_API_PASSWORD:?à définir dans demo/.env}
+    command: ["sh", "/icinga2-start.sh"]
+    volumes:
+      - icinga2-data:/data
+      - ./icinga/icinga2-start.sh:/icinga2-start.sh:ro
+    depends_on:
+      icingadb-redis:
+        condition: service_healthy
+    healthcheck:
+      # L'API répond : le démon est prêt à recevoir la configuration.
+      test: ["CMD-SHELL", "bash -c '</dev/tcp/localhost/5665' || exit 1"]
+      start_period: 30s
+      interval: 10s
+      timeout: 3s
+      retries: 10
+
+  icingadb-redis:
+    image: valkey/valkey:9.1-alpine
+    healthcheck:
+      test: '[ "$$(valkey-cli ping)" = "PONG" ]'
+      start_period: 5s
+      interval: 1s
+      timeout: 3s
+      retries: 5
+
+  icingadb:
+    image: icinga/icingadb:1.6
+    environment:
+      ICINGADB_REDIS_HOST: icingadb-redis
+      ICINGADB_REDIS_PORT: 6379
+      ICINGADB_DATABASE_TYPE: mysql
+      ICINGADB_DATABASE_HOST: icinga-db
+      ICINGADB_DATABASE_PORT: 3306
+      ICINGADB_DATABASE_DATABASE: icingadb
+      ICINGADB_DATABASE_USER: icinga
+      ICINGADB_DATABASE_PASSWORD: ${ICINGA_DB_PASSWORD:?à définir dans demo/.env}
+    depends_on:
+      icinga-db:
+        condition: service_healthy
+      icingadb-redis:
+        condition: service_healthy
+
+  icinga-db:
+    image: mariadb:10.11
+    environment:
+      MARIADB_RANDOM_ROOT_PASSWORD: "true"
+      MARIADB_USER: icinga
+      MARIADB_PASSWORD: ${ICINGA_DB_PASSWORD}
+    volumes:
+      - icinga-db:/var/lib/mysql
+      - ./icinga/create-databases.sh:/docker-entrypoint-initdb.d/create-databases.sh:ro
+    healthcheck: *mariadb-healthcheck
+
+  icingaweb2:
+    image: icinga/icingaweb2:2.14
+    # Toute la configuration est passée en variables d'environnement : l'image
+    # les traduit en fichiers .ini (icingaweb.<fichier>.<section>.<option>).
+    environment: &icingaweb2-environment
+      icingaweb.enabledModules: icingadb,director
+      # Configuration, comptes et groupes stockés dans la base icingaweb.
+      icingaweb.config.global.config_backend: db
+      icingaweb.config.global.config_resource: icingaweb_db
+      icingaweb.config.logging.log: php
+      icingaweb.authentication.icingaweb2.backend: db
+      icingaweb.authentication.icingaweb2.resource: icingaweb_db
+      icingaweb.groups.icingaweb2.backend: db
+      icingaweb.groups.icingaweb2.resource: icingaweb_db
+      # Compte administrateur de l'interface, avec tous les droits.
+      icingaweb.passwords.icingaweb2.icingaadmin: ${ICINGAWEB_ADMIN_PASSWORD:?à définir dans demo/.env}
+      icingaweb.roles.Administrators.users: icingaadmin
+      icingaweb.roles.Administrators.permissions: "*"
+      # Connexions aux trois bases.
+      icingaweb.resources.icingaweb_db.type: db
+      icingaweb.resources.icingaweb_db.db: mysql
+      icingaweb.resources.icingaweb_db.host: icinga-db
+      icingaweb.resources.icingaweb_db.dbname: icingaweb
+      icingaweb.resources.icingaweb_db.username: icinga
+      icingaweb.resources.icingaweb_db.password: ${ICINGA_DB_PASSWORD}
+      icingaweb.resources.icingaweb_db.charset: utf8mb4
+      icingaweb.resources.icingadb.type: db
+      icingaweb.resources.icingadb.db: mysql
+      icingaweb.resources.icingadb.host: icinga-db
+      icingaweb.resources.icingadb.dbname: icingadb
+      icingaweb.resources.icingadb.username: icinga
+      icingaweb.resources.icingadb.password: ${ICINGA_DB_PASSWORD}
+      icingaweb.resources.icingadb.charset: utf8mb4
+      icingaweb.resources.director_db.type: db
+      icingaweb.resources.director_db.db: mysql
+      icingaweb.resources.director_db.host: icinga-db
+      icingaweb.resources.director_db.dbname: director
+      icingaweb.resources.director_db.username: icinga
+      icingaweb.resources.director_db.password: ${ICINGA_DB_PASSWORD}
+      icingaweb.resources.director_db.charset: utf8mb4
+      # Module Icinga DB Web : lecture de l'état, envoi des commandes via l'API.
+      icingaweb.modules.icingadb.config.icingadb.resource: icingadb
+      icingaweb.modules.icingadb.redis.redis1.host: icingadb-redis
+      icingaweb.modules.icingadb.redis.redis1.port: 6379
+      icingaweb.modules.icingadb.commandtransports.icinga2.transport: api
+      icingaweb.modules.icingadb.commandtransports.icinga2.host: icinga2
+      icingaweb.modules.icingadb.commandtransports.icinga2.port: 5665
+      icingaweb.modules.icingadb.commandtransports.icinga2.username: icingaweb
+      icingaweb.modules.icingadb.commandtransports.icinga2.password: ${ICINGA_API_PASSWORD}
+      # Module Director : sa base, et l'accès à l'API Icinga 2 pour l'import
+      # initial (« kickstart ») et le déploiement de la configuration.
+      icingaweb.modules.director.config.db.resource: director_db
+      icingaweb.modules.director.kickstart.config.endpoint: icinga2
+      icingaweb.modules.director.kickstart.config.host: icinga2
+      icingaweb.modules.director.kickstart.config.port: 5665
+      icingaweb.modules.director.kickstart.config.username: icingaweb
+      icingaweb.modules.director.kickstart.config.password: ${ICINGA_API_PASSWORD}
+    ports:
+      - "8083:8080"
+    volumes:
+      - icingaweb2-data:/data
+    depends_on:
+      icinga-db:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "bash -c '</dev/tcp/localhost/8080' || exit 1"]
+      start_period: 30s
+      interval: 10s
+      timeout: 3s
+      retries: 10
+
+  # Préparation de Director, une seule fois après le démarrage : création des
+  # tables (migrations), import de la configuration de base d'Icinga 2
+  # (kickstart) puis premier déploiement. Relancer ces commandes est sans risque.
+  # Pas de volume : l'image régénère sa configuration depuis les mêmes variables.
+  director-init:
+    image: icinga/icingaweb2:2.14
+    environment: *icingaweb2-environment
+    command:
+      - bash
+      - -ec
+      - |
+        icingacli director migration run
+        icingacli director kickstart run
+        icingacli director config deploy
+    restart: "no"
+    depends_on:
+      icingaweb2:
+        condition: service_healthy
+      icinga2:
+        condition: service_healthy
+
+  # ---------------------------------------------------------------------------
   # Machine d'automatisation : joue le rôle du poste d'admin sys qui lance
   # les playbooks Ansible. Le repo est monté dans /workspace pour que les
   # modifications faites sur l'hôte soient visibles immédiatement.
@@ -251,3 +414,6 @@ volumes:
   passbolt-db:
   bookstack-config:
   bookstack-db:
+  icinga2-data:
+  icinga-db:
+  icingaweb2-data:

@@ -178,13 +178,15 @@ Sert à interrompre puis reprendre le travail. Branche en cours : `feat/project_
 - `CLAUDE.md` : langue (code en anglais, commentaires et docs en français), commentaires détaillés.
 - `.gitignore` (`.env`, `reports/`, Python, `.idea/`).
 - Étape 1, partie 1 : `demo/docker-compose.yml` avec OpenProject 18, NetBox v4.7 (+ worker, PostgreSQL, 2 Valkey), Passbolt CE 5.19 (+ MariaDB), BookStack v26.12 (+ MariaDB) et le conteneur `ansible` (`demo/ansible-runner/Dockerfile`). Secrets internes dans `demo/.env` (modèle : `demo/.env.example`). Tous les services passent `healthy`, les 4 UI répondent en HTTP 200. Lancement décrit dans le README.
+- Étape 1, partie 2 : Icinga dans le compose, en images officielles : `icinga2` 2.16 (maître, API 5665), `icingadb` 1.6 + `icingadb-redis` (Valkey), `icinga-db` (MariaDB avec les bases icingadb, icingaweb, director), `icingaweb2` 2.14 (modules Icinga DB Web + Director, configurés par variables d'environnement) sur le port 8083, et `director-init` (une seule exécution : migrations, kickstart, premier déploiement). Scripts du banc dans `demo/icinga/`. Vérifié : connexion Icinga Web OK, API REST Director OK (zones importées), déploiement Director OK.
 
 **Décisions prises**
 - Ansible tourne dans le conteneur `ansible` du banc et non sur l'hôte.
 - BookStack démarre avec le banc (plus de profil optionnel).
 - Passbolt servi en HTTP (`PASSBOLT_SSL_FORCE=false`) pour éviter un certificat auto-signé sur la machine de démo.
+- Icinga en Docker avec Icinga DB (l'ancien backend IDO est obsolète). Un seul utilisateur d'API Icinga 2 (`icingaweb`) pour Icinga Web 2 et Director. Pas de démon Director (inutile pour créer des hosts et déployer via l'API).
+- Mots de passe du banc générés aléatoirement dans `demo/.env` (on garde ceux-là pour l'instant).
 
 **Reste à faire pour l'étape 1**
-- Icinga 2 + Icinga Web 2 + Director dans le compose.
 - Création du compte admin Passbolt et obtention des jetons d'API (OpenProject, NetBox, Passbolt, BookStack, Icinga Director).
 - Script d'attente du démarrage complet.
