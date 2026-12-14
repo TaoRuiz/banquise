@@ -1,0 +1,171 @@
+# POC « ops » : brief pour Claude Code
+
+> Ce fichier est le cahier des charges du POC. Lis-le en entier avant d'écrire du code.
+> Construis **étape par étape** (section 8) et arrête-toi à la fin de chaque étape pour que je valide.
+> **Minimalisme obligatoire** : pas de techno, de couche ou d'abstraction qui ne sert pas directement la démo.
+
+---
+
+## 1. Contexte et objectif
+
+L'entreprise est un éditeur logiciel qui fait aussi de l'hébergement pour ses clients. Utilisateurs : devs, chefs de projet (CP), admins sys.
+
+Aujourd'hui, chaque intervention oblige à ressaisir la même information dans plusieurs outils. Le POC doit **démontrer la viabilité de l'approche** en prouvant que :
+
+1. des outils open source standards **communiquent entre eux** et font le travail ;
+2. la **saisie et la création des tâches sont automatisées** : zéro ressaisie (c'est le cœur de la démo) ;
+3. l'automatisation **se greffe aux gros playbooks Ansible existants** en ~3 lignes, sans les réécrire.
+
+Le POC n'a pas à tout trancher : il montre des apps qui communiquent et font le job.
+
+## 2. Stack de la démo
+
+| Rôle | Outil | Utilisé dans |
+|---|---|---|
+| Projets, tâches, temps, Gantt, **wiki client** | OpenProject | WF 1, 2, 3, 4 |
+| Inventaire du parc (VM, clients, apps) | NetBox | WF 1, 4 |
+| Secrets | Passbolt | WF 1, 2, 4 |
+| Supervision | Icinga 2 + Icinga Web 2 + module **Director** | WF 1, 3, 4 |
+| Procédures génériques | BookStack | WF 2 seulement (optionnel) |
+| Automatisation | Ansible (lancé **depuis l'hôte**) | WF 1, 2, 4 |
+| Colle | repo `ops` en Python (ce que tu vas écrire) | tous |
+
+## 3. Règles non négociables
+
+- **Actions infra simulées** : création/extinction de VM, snapshot, htaccess, vhost = `echo` + écriture d'un fichier de rapport (`reports/<date>_<action>.txt`). Aucune vraie VM.
+- **Appels API réels** vers OpenProject, NetBox, Icinga Director, Passbolt (et BookStack si WF 2).
+- **Secrets jamais en clair en paramètre** (ni CLI, ni variable Ansible en clair, ni log). Les jetons d'API viennent de variables d'environnement / `.env` non commité (`.env.example` fourni). Les MDP générés vont dans Passbolt ; NetBox et le wiki ne contiennent **qu'un lien** vers Passbolt.
+- **Dry-run partout** : `--dry-run` affiche les appels qui seraient faits, sans rien écrire.
+- **Idempotence raisonnable** : relancer une action ne crée pas de doublon (rechercher avant de créer).
+- **On ne supprime rien** : on éteint, on passe `offline`, on archive.
+- Le projet OpenProject **existe avant** le playbook ; son identifiant est le paramètre principal d'Ansible.
+- Docker compose = **banc de démo uniquement**. L'entreprise n'utilise pas Docker en prod : le README doit le dire clairement.
+
+## 4. Architecture du repo `ops`
+
+```
+ops/
+├── README.md                  # lancement de la démo en < 10 commandes
+├── .env.example
+├── pyproject.toml             # deps : httpx, typer, pydantic-settings (+ fastapi/uvicorn pour WF 3)
+├── ops/
+│   ├── config.py              # lecture des URL / jetons depuis l'environnement
+│   ├── connecteurs/           # 1 fichier par outil, appels HTTP bruts, rien de métier
+│   │   ├── openproject.py
+│   │   ├── netbox.py
+│   │   ├── icinga.py          # API Director + API Icinga 2 si besoin
+│   │   ├── passbolt.py
+│   │   └── bookstack.py       # seulement si WF 2
+│   ├── actions/
+│   │   ├── lecture/           # ex. trouver_projet, trouver_vm, tache_ouverte_pour_alerte
+│   │   └── ecriture/          # ex. creer_tache, creer_vm, creer_host, maj_fiche_client,
+│   │                          #     stocker_secret, cloturer_tache, archiver_client
+│   ├── cli.py                 # Typer : `ops <action> ...`
+│   └── webhook.py             # FastAPI minimal, 1 route pour les alertes Icinga (WF 3)
+├── ansible/
+│   ├── roles/ops_sync/        # rôle de fin de playbook : appelle la CLI `ops`
+│   ├── nouveau_client.yml     # WF 1 (infra simulée + include ops_sync)
+│   ├── htaccess.yml           # WF 2 cas 3
+│   └── inactivite_client.yml  # WF 4
+├── demo/
+│   ├── docker-compose.yml     # services de démo uniquement
+│   └── seed.py                # données de départ (projet client, templates Icinga, dossier Passbolt...)
+└── reports/                   # rapports des actions infra simulées (gitignored)
+```
+
+Principes :
+- Les **actions** sont des fonctions Python bien nommées, réutilisées telles quelles par la CLI, Ansible et le webhook. Une future surcouche MCP les exposerait aussi, mais **pas dans ce POC** (le mentionner seulement dans le README).
+- Le rôle Ansible `ops_sync` appelle la CLI `ops` installée sur l'hôte (`ansible.builtin.command`), avec les jetons passés par l'environnement, pas en argument.
+- Intégration dans un playbook existant, objectif visible dans la démo :
+
+```yaml
+  - name: Synchroniser les outils
+    ansible.builtin.include_role:
+      name: ops_sync
+```
+
+## 5. Workflows à implémenter
+
+### WF 1 : nouveau client (PRIORITAIRE, démo)
+Préalable : le CP a créé le projet OpenProject avec ses membres (fait par `seed.py`).
+
+L'admin sys lance `ansible-playbook nouveau_client.yml -e projet=<id> -e type_vm=web -e mode=dediee ...` :
+1. Infra **simulée** : création de VM → rapport.
+2. MDP générés par Ansible → `passbolt.stocker_secret()` dans un dossier du client ; on récupère le lien.
+3. `ops_sync` en fin de playbook :
+   - `openproject.creer_tache()` : tâche datée, **terminée**, avec récap et **temps passé** saisi ;
+   - `netbox.creer_vm()` : VM rattachée au client (tenant) et à l'app, lien Passbolt en commentaire/champ perso ;
+   - `icinga.creer_host()` : via l'API Director, template choisi selon le type (web/WP, BDD, mutualisé), puis déploiement de la config Director ;
+   - `wiki.maj_fiche_client()` : fiche client (serveur, environnements, URL, lien Passbolt).
+
+### WF 3 : alerte de supervision (PRIORITAIRE, démo)
+1. Icinga détecte la panne (alerte après 2 à 3 contrôles en échec : `max_check_attempts`).
+2. Une **commande de notification Icinga** (petit script shell + `curl`) appelle le webhook `ops` → crée une tâche OpenProject (client, host, sonde, lien Icinga) assignée à l'admin sys.
+3. **Anti-doublon** : l'ID de la tâche est conservé (fichier d'état JSON clé `host!service`, ou custom var), donc une alerte persistante = une seule tâche.
+4. Retour OK → commentaire ajouté à la tâche. L'admin sys clôture lui-même avec temps et cause.
+5. Pour la démo : un moyen simple de **provoquer la panne** (ex. sonde HTTP sur une URL qu'on coupe, ou check passif forcé en CRITICAL via l'API Icinga).
+
+Hors périmètre : notifications Mattermost / mail / astreinte.
+
+### WF 2 : support client (si le temps le permet)
+Seul le **cas 3** demande du code Ansible : `htaccess.yml -e projet=<id> -e tache=<id>` génère le MDP, l'écrit dans Passbolt, applique le htaccess (**simulé**), clôture la tâche OpenProject avec le temps. Le lien Passbolt est déjà dans la fiche client.
+Cas 1 et 2 (dev + Claude Code qui renseigne la tâche, le temps et la doc, après validation du dev) : exposer simplement les actions en CLI (`ops tache maj`, `ops doc ecrire`) ; pas de MCP.
+
+### WF 4 : mise en inactivité d'un client (si le temps le permet)
+`inactivite_client.yml -e projet=<id>`, dans cet ordre :
+1. snapshot + extinction VM dédiée, ou coupure du seul vhost en mutualisé (**simulés**) ;
+2. NetBox : VM en `offline` ;
+3. Icinga : host désactivé (sinon WF 3 crée une tâche de panne : à montrer !) ;
+4. Passbolt : secrets déplacés dans un dossier « Archives » à accès restreint ;
+5. fiche client : « Inactif depuis le … » ;
+6. tâche clôturée avec le temps, puis projet OpenProject **archivé en dernier**.
+
+## 6. Banc de démo (docker compose)
+
+- Un seul `demo/docker-compose.yml` : OpenProject (image all-in-one), NetBox (s'inspirer de `netbox-community/netbox-docker`), Passbolt + MariaDB, Icinga 2 + Icinga Web 2 + Director + base. BookStack en profil compose optionnel (`--profile wf2`).
+- Prévoir **8 à 16 Go de RAM**. Ajouter des healthchecks et un script d'attente.
+- Icinga en Docker est moins standard : s'il bloque plus d'une heure, proposer l'alternative d'une petite VM Debian avec les paquets officiels, et me demander.
+- `seed.py` crée les jetons d'API si possible, sinon le README explique où les créer à la main (une fois).
+- **Vérifie les versions et images actuelles** sur les docs officielles avant d'écrire le compose : n'invente pas de tags.
+
+## 7. Points techniques à vérifier en premier (risques)
+
+1. **Wiki OpenProject via API** : l'API v3 ne permet peut-être pas d'écrire une page wiki. Vérifie. Plan B, dans l'ordre : description / champs personnalisés du projet OpenProject (écrivables via `PATCH /api/v3/projects/{id}`), sinon page BookStack. Dis-moi ce que tu choisis.
+2. **Authentification Passbolt** : l'API exige une authentification GPG (GPGAuth ou JWT signé) et le chiffrement des secrets côté client. Utilise une librairie existante ou la CLI officielle `go-passbolt-cli` plutôt que de tout réécrire, et isole ça dans `connecteurs/passbolt.py`.
+3. **Icinga Director** : création de host via son API REST, puis appel de déploiement (`config/deploy`). Les templates (web, bdd, mutualise) sont créés par `seed.py`.
+4. **Webhook depuis le conteneur Icinga** : le script de notification doit joindre le service `ops` (sur l'hôte ou en conteneur). Choisis la solution la plus simple et documente-la.
+
+Fais un petit test de chacun de ces points (étape 2) avant de construire les workflows.
+
+## 8. Ordre de construction (arrête-toi après chaque étape)
+
+1. **Banc de démo** : compose qui démarre, chaque UI accessible, jetons d'API obtenus, README de lancement.
+2. **Connecteurs** : un appel minimal qui marche par outil (`ops ping <outil>`), et réponses aux 4 risques de la section 7.
+3. **Actions + CLI** pour WF 1, avec `--dry-run`. Test manuel de chaque action.
+4. **Rôle `ops_sync` + playbook `nouveau_client.yml`** (infra simulée). Démo WF 1 de bout en bout.
+5. **WF 3** : webhook, commande de notification, anti-doublon, commentaire au retour OK, déclenchement de panne.
+6. **Script de démo** `demo/SCENARIO.md` : la suite exacte de commandes et d'écrans à montrer (≈ 10 min).
+7. *(Optionnel)* WF 4, puis WF 2 cas 3.
+
+Tests : quelques tests unitaires des actions avec les connecteurs mockés suffisent. Pas de CI.
+
+## 9. Critères de réussite de la démo
+
+- [ ] Depuis un projet OpenProject vide, **un seul** `ansible-playbook` produit : une tâche terminée avec temps saisi, une VM dans NetBox rattachée au client, un host supervisé dans Icinga, une fiche client renseignée, un secret dans Passbolt. **Aucune saisie manuelle.**
+- [ ] Le diff montré pour greffer `ops_sync` à un playbook existant fait ~3 lignes.
+- [ ] Une panne provoquée crée **une seule** tâche OpenProject assignée à l'admin sys, même si l'alerte persiste ; le retour OK ajoute un commentaire.
+- [ ] Aucun secret en clair dans les commandes, les logs, NetBox ou le wiki (seulement des liens Passbolt).
+- [ ] `--dry-run` montre ce qui serait fait sans rien écrire.
+- [ ] Relancer le playbook WF 1 ne crée pas de doublon.
+- [ ] Le banc démarre en suivant le README, sur une machine de 16 Go.
+- [ ] *(Bonus)* WF 4 : client inactif, host Icinga désactivé, donc **pas** de tâche de panne.
+
+## 10. Hors périmètre / questions en suspens
+
+Ne pas implémenter, mais lister dans le README :
+- Notifications d'alerte (Mattermost, mail, astreinte) : organisation à définir. Piste : Mattermost en temps réel, mail pour les CRITICAL durables et l'astreinte.
+- Mutualisé inactif : durée de conservation de la BDD du client.
+- Domaines et certificats d'un client inactif : arrêt du renouvellement ou restitution.
+- Import automatique NetBox → Icinga Director (NetBox seule source de vérité) : piste v2.
+- Surcouche MCP / portail, synchro LDAP/AD (groupes OpenProject = édition Enterprise), Semaphore UI : plus tard.
+- Autres cas : arrivée/départ collaborateur, mise en prod, renouvellements (certifs, domaines, MAJ sécu), changement d'infra, reporting temps/facturation.
