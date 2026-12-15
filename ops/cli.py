@@ -10,7 +10,7 @@ from enum import StrEnum
 import httpx
 import typer
 
-from ops.connectors import bookstack, icinga, netbox, openproject
+from ops.connectors import bookstack, icinga, netbox, openproject, passbolt
 
 app = typer.Typer(
     help="Automatisation de la saisie entre OpenProject, NetBox, Passbolt, Icinga et BookStack.",
@@ -25,6 +25,7 @@ class Tool(StrEnum):
     netbox = "netbox"
     bookstack = "bookstack"
     icinga = "icinga"
+    passbolt = "passbolt"
 
 
 @app.callback()
@@ -40,6 +41,7 @@ PING_BY_TOOL: dict[Tool, Callable[[], str]] = {
     Tool.netbox: netbox.ping,
     Tool.bookstack: bookstack.ping,
     Tool.icinga: icinga.ping,
+    Tool.passbolt: passbolt.ping,
 }
 
 
@@ -48,9 +50,10 @@ def ping(tool: Tool = typer.Argument(help="Outil à tester.")) -> None:
     """Vérifie qu'un outil est joignable et que son accès API est accepté."""
     try:
         description = PING_BY_TOOL[tool]()
-    except httpx.HTTPError as error:
+    except (httpx.HTTPError, passbolt.PassboltCliError) as error:
         # Le message d'httpx contient l'URL et le code HTTP, jamais les
-        # en-têtes : aucun jeton ne peut s'afficher ici.
+        # en-têtes ; celui de go-passbolt-cli ne reprend pas la clé : aucun
+        # secret ne peut s'afficher ici.
         typer.echo(f"{tool} : échec ({error})", err=True)
         raise typer.Exit(code=1)
     typer.echo(f"{tool} : OK, {description}")

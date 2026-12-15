@@ -42,10 +42,18 @@ Ouvrir le lien affiché dans le navigateur équipé de l'extension, puis choisir
 Une fois le banc démarré, depuis la racine du repo :
 
 ```bash
-demo/create-api-tokens.sh   # crée .env depuis .env.example et y range les accès API
+demo/create-api-tokens.sh          # crée .env depuis .env.example et y range les accès API
+demo/create-passbolt-account.sh    # crée et active le compte Passbolt d'ops (clé GPG dans .passbolt/)
 ```
 
-Le script ne recrée pas un accès déjà renseigné dans `.env` et n'affiche jamais les valeurs.
+Les deux scripts ne recréent pas un accès déjà renseigné et n'affichent jamais les secrets.
+
+Vérifier tous les accès :
+
+```bash
+cd demo
+for tool in openproject netbox bookstack icinga passbolt; do docker compose exec ansible ops ping $tool; done
+```
 
 ### CLI ops
 

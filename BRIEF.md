@@ -201,5 +201,10 @@ Sert à interrompre puis reprendre le travail. Branche en cours : `feat/project_
 - Risque n° 3, Director : `POST /director/host` (template avec `check_command` et `max_check_attempts`, puis host qui l'importe, avec `vars`) → 201, puis `POST /director/config/deploy` → 200. Le host apparaît dans l'API Icinga 2 avec ses attributs. Suppression : `DELETE /director/host?name=…`.
 - Risque n° 4, webhook : tous les conteneurs partagent le réseau compose ; `icinga2` (qui a `curl`) joint un service HTTP du conteneur `ansible` par son nom (`http://ansible:<port>`, testé → 200). **Choix : à l'étape 5, le webhook tournera dans un service compose dédié `ops-webhook` (même image que `ansible`), appelé par `curl http://ops-webhook:<port>/…` depuis la commande de notification.**
 
-**Reste à faire pour l'étape 2**
-- Passbolt (risque n° 2) : compte dédié à ops, clé GPG, go-passbolt-cli dans le conteneur `ansible`, `ops ping passbolt`.
+- Risque n° 2, Passbolt : go-passbolt-cli 0.5.3 installé dans l'image `ansible` (avec GnuPG). Compte dédié `ops@example.com` (rôle user) créé **sans navigateur** par `demo/create-passbolt-account.sh` : inscription en CLI serveur, clé GPG RSA 3072 générée dans le conteneur, activation par `POST /setup/complete/{id}.json`. Clé privée dans `.passbolt/ops-private.asc` (gitignored, 600), phrase de passe dans `.env`. Connecteur `ops/connectors/passbolt.py` : appelle `passbolt … --json` en sous-processus, secrets passés par l'environnement (variables `SERVERADDRESS`, `USERPRIVATEKEY`, `USERPASSWORD` sans préfixe ; l'option fichier de clé n'est pas lue depuis l'environnement). `ops ping passbolt` OK.
+
+**Étape 2 terminée** : les 5 `ops ping` passent depuis le conteneur `ansible`.
+
+**Point ouvert pour l'étape 3 (à trancher avec l'utilisateur)** : `passbolt create resource` ne reçoit le mot de passe à stocker **que par l'option `--password`** (ni environnement ni stdin). Le secret serait donc visible dans la liste des processus du conteneur le temps de l'appel (pas dans les logs ni dans les commandes tapées). Options : l'accepter (sous-processus court, interne au conteneur), ou chiffrer nous-mêmes via l'API Passbolt (JWT + python-gnupg), plus long à écrire.
+
+**Prochaine étape : étape 3 (actions + CLI pour WF 1, avec `--dry-run`).**

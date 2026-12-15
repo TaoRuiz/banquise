@@ -1,6 +1,9 @@
 # Secrets : jetons d'API et mots de passe, jamais commités (voir .env.example)
 .env
 
+# Clé privée GPG du compte Passbolt d'ops (créée par demo/create-passbolt-account.sh)
+.passbolt/
+
 # Rapports des actions infra simulées, régénérés à chaque démo
 reports/
 

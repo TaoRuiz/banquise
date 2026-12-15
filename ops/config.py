@@ -34,6 +34,12 @@ class Settings(BaseSettings):
     bookstack_url: str
     bookstack_api_token: SecretStr
 
+    # Compte Passbolt d'ops : clé privée GPG (chemin relatif à la racine du
+    # repo) et phrase de passe qui la protège.
+    passbolt_url: str
+    passbolt_user_private_key_file: Path
+    passbolt_user_password: SecretStr
+
     # Director s'appelle via Icinga Web 2, avec un compte de l'interface web.
     icinga_director_url: str
     icinga_director_user: str
