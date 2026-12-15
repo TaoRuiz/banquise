@@ -199,8 +199,11 @@ Sert à interrompre puis reprendre le travail. Branche en cours : `feat/project_
 - Étape 3, partie 7 : tests unitaires `tests/` (pytest, dépendance optionnelle `test`, installée par le conteneur `ansible`) : 18 tests, connecteurs mockés, config factice (le vrai `.env` n'est pas lu) — choix du template, durée ISO, fiche client, pas d'écriture en dry-run ni sur objet existant. Commandes du WF 1 et des tests dans le README.
 - **Étape 3 terminée** : 5 actions d'écriture du WF 1 avec `--dry-run` et idempotence, testées à la main sur le banc et par tests unitaires.
 
-**Reste à faire, hors étape en cours** : la liste « hors périmètre » de la section 10 dans le README (dont la mention de la future surcouche MCP).
+- Étape 4 : `ansible/ansible.cfg` (inventaire localhost), rôle `ansible/roles/ops_sync` (defaults + tasks : 5 appels `ops` en `argv`, mot de passe sur stdin en `no_log`, `--check` ⇒ `--dry-run`, compte rendu final) et playbook `ansible/new_client.yml` (contrôle des paramètres, IP simulée stable dérivée du nom, mot de passe root généré, rapport `reports/<date>_create_vm_<vm>.txt` rendu au propriétaire du repo, puis `include_role: ops_sync`). Contrat du rôle : ADR 0016. Seed : 2e client vierge « Fromagerie Dupont » (`fromagerie-dupont`). Vérifié sur `fromagerie-dupont` vierge : `--check` n'écrit rien (ops en dry-run, pas de rapport) ; exécution réelle → secret Passbolt partagé, VM NetBox, host Icinga, fiche client, tâche clôturée 0,5 h, rapport ; relance → « rien à faire » partout (seul le rapport est réécrit).
+- **Étape 4 terminée** : critères de la section 9 atteints pour le WF 1 (un seul playbook depuis un projet vide, greffe en 3 lignes, dry-run, pas de doublon, pas de secret en clair).
 
-**Prochaine étape : étape 4 (rôle `ops_sync` + playbook `new_client.yml`, infra simulée, démo WF 1 de bout en bout).**
+**Reste à faire, hors étape en cours** : la liste « hors périmètre » de la section 10 dans le README (dont la mention de la future surcouche MCP). Heure des rapports simulés en UTC (fuseau du conteneur `ansible`).
+
+**Prochaine étape : étape 5 (WF 3 : webhook `ops-webhook`, commande de notification Icinga, anti-doublon, commentaire au retour OK, déclenchement de panne).**
 
 **Décisions** : toutes tracées dans [`docs/adr/`](docs/adr/README.md), un fichier par décision (y compris les décisions remplacées). Organisation du travail : une même branche `feat/project_init` pour le banc, la mise en place des outils et les étapes 2 et 3.

@@ -90,6 +90,27 @@ ops client-sheet update boulangerie-martin
 ops task create boulangerie-martin "Mise en service de vm-web-01" --summary "…" --spent-hours 0.5 --assignee admin.sys
 ```
 
+### WF 1 : nouveau client, en un seul playbook
+
+Depuis un projet OpenProject vide (ex. `fromagerie-dupont`, créé par le seed) :
+
+```bash
+cd demo
+docker compose exec -w /workspace/ansible ansible ansible-playbook new_client.yml \
+  -e project=fromagerie-dupont -e vm_name=vm-web-fd01 -e vm_type=web \
+  -e hosting_mode=dedicated -e application=https://fromagerie-dupont.fr
+```
+
+Résultat : un secret dans Passbolt (dossier du client, partagé avec l'admin), la VM dans NetBox, le host supervisé dans Icinga, la fiche client à jour, une tâche clôturée avec le temps passé, et le rapport de l'infra simulée dans `reports/`. Ajouter `--check` pour voir ce qui serait fait sans rien écrire. Rejouer la commande ne crée aucun doublon.
+
+Greffer la synchronisation à un playbook existant (qui définit déjà `project`, `vm_name`…) :
+
+```yaml
+    - name: Synchroniser les outils
+      ansible.builtin.include_role:
+        name: ops_sync
+```
+
 Tests unitaires (connecteurs mockés) :
 
 ```bash
