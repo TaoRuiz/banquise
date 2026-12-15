@@ -1,6 +1,6 @@
 # Banquise : POC « ops »
 
-Le cahier des charges est dans `BRIEF.md`.
+Le cahier des charges est dans `BRIEF.md`. Le déroulé de la démo (≈ 10 min) est dans [`demo/SCENARIO.md`](demo/SCENARIO.md).
 
 ## Banc de démo
 

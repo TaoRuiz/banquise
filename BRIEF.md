@@ -209,6 +209,9 @@ Sert à interrompre puis reprendre le travail. Branche en cours : `feat/project_
 
 - Correctif (trouvé en répétant le scénario) : `ops client-sheet update` échouait (NetBox 400) pour un client sans tenant NetBox, donc `ansible-playbook --check` échouait sur un client vierge. Le tenant est maintenant cherché d'abord : absent ⇒ aucun serveur. Test unitaire ajouté (28 tests).
 
-**Prochaine étape : étape 6 (`demo/SCENARIO.md`, script de démo d'environ 10 min).**
+- Étape 6 : `demo/SCENARIO.md` (préparation, puis 9 temps sur ≈ 10-11 min : problème, point de départ, greffe en 3 lignes, `--check`, exécution, tour des outils, relance sans doublon, panne et retour à la normale, conclusion ; tableau de dépannage). Client de démo **Garage Lambert** (`garage-lambert`, VM `vm-web-gl01`), créé à la main dans OpenProject pendant la préparation, comme le ferait le CP. Répété sur des projets jetables (`repetition-scenario`, `repetition-scenario-2`, restés sur le banc) : playbook ≈ 15 s, tâche de panne en ≈ 6 s. Lien vers le scénario en tête du README.
+- **Étape 6 terminée.**
+
+**Prochaine étape : étape 7, optionnelle (WF 4 mise en inactivité, puis WF 2 cas 3), ou la liste « hors périmètre » du README.**
 
 **Décisions** : toutes tracées dans [`docs/adr/`](docs/adr/README.md), un fichier par décision (y compris les décisions remplacées). Organisation du travail : une même branche `feat/project_init` pour le banc, la mise en place des outils et les étapes 2 à 5.
