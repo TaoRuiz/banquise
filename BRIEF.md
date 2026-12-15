@@ -203,8 +203,4 @@ Sert à interrompre puis reprendre le travail. Branche en cours : `feat/project_
 
 **Prochaine étape : étape 4 (rôle `ops_sync` + playbook `new_client.yml`, infra simulée, démo WF 1 de bout en bout).**
 
-**Décisions** : toutes tracées dans [`docs/adr/`](docs/adr/README.md), un fichier par décision (y compris les décisions remplacées). Organisation du travail : une même branche `feat/project_init` pour le banc, la mise en place des outils et l'étape 2.
-
-**À prévoir à l'étape 3** : partager les secrets du client (dossier Passbolt) avec les humains (admin ou groupe), ce qui demande de chiffrer le secret pour leurs clés aussi.
-
-**Prochaine étape : étape 3 (actions + CLI pour WF 1, avec `--dry-run`).**
+**Décisions** : toutes tracées dans [`docs/adr/`](docs/adr/README.md), un fichier par décision (y compris les décisions remplacées). Organisation du travail : une même branche `feat/project_init` pour le banc, la mise en place des outils et les étapes 2 et 3.
