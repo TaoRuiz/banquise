@@ -13,6 +13,7 @@ import typer
 
 from ops.actions.errors import ActionError
 from ops.actions.write.create_host import HostingMode, VmType, create_host
+from ops.actions.write.create_task import create_task
 from ops.actions.write.create_vm import create_vm
 from ops.actions.write.store_secret import store_secret
 from ops.actions.write.update_client_sheet import update_client_sheet
@@ -30,6 +31,8 @@ host_app = typer.Typer(help="Supervision des hosts dans Icinga (Director).", no_
 app.add_typer(host_app, name="host")
 client_sheet_app = typer.Typer(help="Fiche client (description du projet OpenProject).", no_args_is_help=True)
 app.add_typer(client_sheet_app, name="client-sheet")
+task_app = typer.Typer(help="Tâches et temps passé dans OpenProject.", no_args_is_help=True)
+app.add_typer(task_app, name="task")
 
 DRY_RUN_HELP = "Affiche les écritures prévues sans rien écrire."
 
@@ -154,3 +157,16 @@ def client_sheet_update(
 ) -> None:
     """Recalcule la fiche client (serveurs, supervision, lien Passbolt) et l'écrit."""
     run_action_and_report(lambda: update_client_sheet(project, dry_run))
+
+
+@task_app.command("create")
+def task_create(
+    project: str = typer.Argument(help="Identifiant du projet OpenProject du client."),
+    subject: str = typer.Argument(help="Titre de la tâche (sert aussi à éviter les doublons)."),
+    summary: str = typer.Option(..., help="Récapitulatif de l'intervention (Markdown)."),
+    spent_hours: float = typer.Option(..., help="Temps passé en heures (ex. 0.5)."),
+    assignee: str = typer.Option(..., help="Login OpenProject de la personne qui a fait l'intervention."),
+    dry_run: bool = typer.Option(False, "--dry-run", help=DRY_RUN_HELP),
+) -> None:
+    """Crée une tâche clôturée du jour, assignée, avec le temps passé."""
+    run_action_and_report(lambda: create_task(project, subject, summary, spent_hours, assignee, dry_run))

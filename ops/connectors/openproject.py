@@ -1,5 +1,7 @@
 """Connecteur OpenProject : API v3 (projets, tâches, temps passé)."""
 
+import json
+
 import httpx
 
 from ops.config import load_settings
@@ -26,6 +28,64 @@ def get_project(client: httpx.Client, identifier: str) -> dict | None:
         return None
     response.raise_for_status()
     return response.json()
+
+
+def find_work_package_by_subject(client: httpx.Client, project_id: int, subject: str) -> dict | None:
+    """Cherche une tâche du projet par son titre exact, ouverte ou fermée.
+
+    Sans filtre de statut, OpenProject ne renvoie que les tâches ouvertes :
+    le filtre « status * » inclut les tâches clôturées.
+    """
+    filters = json.dumps([
+        {"subject": {"operator": "~", "values": [subject]}},
+        {"status": {"operator": "*", "values": []}},
+    ])
+    response = client.get(f"/api/v3/projects/{project_id}/work_packages", params={"filters": filters})
+    response.raise_for_status()
+    work_packages = response.json()["_embedded"]["elements"]
+    return next((work_package for work_package in work_packages if work_package["subject"] == subject), None)
+
+
+def list_project_types(client: httpx.Client, project_id: int) -> list[dict]:
+    """Types de tâches actifs dans le projet, dans l'ordre de l'administration."""
+    response = client.get(f"/api/v3/projects/{project_id}/types")
+    response.raise_for_status()
+    return response.json()["_embedded"]["elements"]
+
+
+def list_statuses(client: httpx.Client) -> list[dict]:
+    """Statuts de tâches de l'instance, dans l'ordre de l'administration."""
+    response = client.get("/api/v3/statuses")
+    response.raise_for_status()
+    return response.json()["_embedded"]["elements"]
+
+
+def find_user_by_login(client: httpx.Client, login: str) -> dict | None:
+    """Cherche un utilisateur par son login exact, None s'il n'existe pas."""
+    filters = json.dumps([{"login": {"operator": "=", "values": [login]}}])
+    response = client.get("/api/v3/users", params={"filters": filters})
+    response.raise_for_status()
+    users = response.json()["_embedded"]["elements"]
+    return users[0] if users else None
+
+
+def create_work_package(client: httpx.Client, project_id: int, payload: dict) -> dict:
+    """Crée une tâche dans le projet et la renvoie. Effet de bord : écriture dans OpenProject."""
+    response = client.post(f"/api/v3/projects/{project_id}/work_packages", json=payload)
+    response.raise_for_status()
+    return response.json()
+
+
+def create_time_entry(client: httpx.Client, payload: dict) -> dict:
+    """Saisit du temps passé. Effet de bord : écriture dans OpenProject."""
+    response = client.post("/api/v3/time_entries", json=payload)
+    response.raise_for_status()
+    return response.json()
+
+
+def build_work_package_link(work_package_id: int) -> str:
+    """Lien public (navigateur) vers une tâche."""
+    return f"{load_settings().openproject_public_url}/work_packages/{work_package_id}"
 
 
 def update_project_description(client: httpx.Client, project_id: int, markdown: str) -> None:

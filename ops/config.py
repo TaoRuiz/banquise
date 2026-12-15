@@ -26,6 +26,8 @@ class Settings(BaseSettings):
     model_config = SettingsConfigDict(env_file=REPOSITORY_ROOT / ".env", extra="ignore")
 
     openproject_url: str
+    # URL publique (navigateur), pour les liens vers les tâches.
+    openproject_public_url: str
     openproject_api_token: SecretStr
 
     netbox_url: str
