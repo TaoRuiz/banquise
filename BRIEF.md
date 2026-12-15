@@ -237,6 +237,12 @@ Sert à interrompre puis reprendre le travail. Branche en cours : `feat/project_
 
 - README : section « Hors périmètre et questions en suspens ». Elle reprend la section 10 du brief (dont la surcouche MCP), les cas 1 et 2 du WF 2 et les limites connues du POC, avec leurs ADR.
 
-**Prochaine étape : relecture d'ensemble (à décider).**
+- Relecture d'ensemble de la branche :
+  - pas de bug trouvé dans le code ;
+  - aucun secret dans l'historique git (`.env`, clé Passbolt, phrase de passe, valeurs des jetons) ;
+  - docstrings présentes partout dans `ops/` ;
+  - correction : le README utilisait une commande inexistante (`generate-password`), remplacée par `openssl rand -base64 18` (vérifié dans le conteneur).
+
+**Prochaine étape : points ouverts de la relecture (docstrings des tests, ordre du WF 4), à décider.**
 
 **Décisions** : toutes tracées dans [`docs/adr/`](docs/adr/README.md), un fichier par décision (y compris les décisions remplacées). Organisation du travail : une même branche `feat/project_init` pour le banc, la mise en place des outils et les étapes 2 à 5.
