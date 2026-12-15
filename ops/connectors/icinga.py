@@ -20,6 +20,33 @@ def build_director_client() -> httpx.Client:
     )
 
 
+def find_host(client: httpx.Client, host_name: str) -> dict | None:
+    """Lit un host (ou template de host) Director par son nom, None s'il n'existe pas."""
+    response = client.get("/host", params={"name": host_name})
+    if response.status_code == 404:
+        return None
+    response.raise_for_status()
+    return response.json()
+
+
+def create_host(client: httpx.Client, payload: dict) -> None:
+    """Crée un objet host dans Director (pas encore actif dans Icinga avant déploiement)."""
+    client.post("/host", json=payload).raise_for_status()
+
+
+def deploy_configuration(client: httpx.Client) -> None:
+    """Déploie la configuration Director vers Icinga 2, qui la recharge.
+
+    Effet de bord : tous les changements en attente dans Director deviennent actifs.
+    """
+    client.post("/config/deploy").raise_for_status()
+
+
+def build_host_status_link(host_name: str) -> str:
+    """Lien public vers la page d'état du host dans Icinga Web 2 (module Icinga DB)."""
+    return f"{load_settings().icinga_web_public_url}/icingadb/host?name={host_name}"
+
+
 def ping() -> str:
     """Vérifie l'accès à Director en listant les zones Icinga connues.
 

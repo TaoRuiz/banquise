@@ -12,6 +12,7 @@ import httpx
 import typer
 
 from ops.actions.errors import ActionError
+from ops.actions.write.create_host import HostingMode, VmType, create_host
 from ops.actions.write.create_vm import create_vm
 from ops.actions.write.store_secret import store_secret
 from ops.connectors import bookstack, icinga, netbox, openproject, passbolt
@@ -24,6 +25,8 @@ secret_app = typer.Typer(help="Secrets des clients dans Passbolt.", no_args_is_h
 app.add_typer(secret_app, name="secret")
 vm_app = typer.Typer(help="Inventaire des VM dans NetBox.", no_args_is_help=True)
 app.add_typer(vm_app, name="vm")
+host_app = typer.Typer(help="Supervision des hosts dans Icinga (Director).", no_args_is_help=True)
+app.add_typer(host_app, name="host")
 
 DRY_RUN_HELP = "Affiche les écritures prévues sans rien écrire."
 
@@ -126,3 +129,16 @@ def vm_create(
 ) -> None:
     """Inscrit une VM dans NetBox, rattachée au client, avec le lien vers ses secrets."""
     run_action_and_report(lambda: create_vm(project, name, application, dry_run))
+
+
+@host_app.command("create")
+def host_create(
+    project: str = typer.Argument(help="Identifiant du projet OpenProject du client."),
+    name: str = typer.Argument(help="Nom du host (en général celui de la VM)."),
+    address: str = typer.Option(..., help="Adresse IP ou nom DNS supervisé."),
+    vm_type: VmType = typer.Option(..., help="Type de VM, choisit le template en dédié."),
+    hosting_mode: HostingMode = typer.Option(..., help="Hébergement dédié ou mutualisé."),
+    dry_run: bool = typer.Option(False, "--dry-run", help=DRY_RUN_HELP),
+) -> None:
+    """Met un host en supervision dans Icinga via Director, puis déploie."""
+    run_action_and_report(lambda: create_host(project, name, address, vm_type, hosting_mode, dry_run))
