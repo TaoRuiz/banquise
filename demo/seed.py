@@ -4,7 +4,7 @@ Crée ce qui existe déjà dans l'entreprise avant le premier playbook :
   - OpenProject : un chef de projet, un admin sys, et deux projets clients
     (créés par le CP, vides) dont ils sont membres ;
   - NetBox : le site, le cluster où vivent les VM, et les champs personnalisés
-    des VM (application, lien Passbolt) ;
+    des VM (application, lien Passbolt) et des clients (inactif depuis) ;
   - Icinga Director : les templates de host web, bdd et mutualise.
 
 Chaque objet est cherché avant d'être créé : relancer le script ne crée
@@ -39,6 +39,10 @@ NETBOX_CLUSTER_NAME = "cluster-demo"
 NETBOX_VM_CUSTOM_FIELDS = [
     {"name": "application", "label": "Application", "type": "text"},
     {"name": "passbolt_link", "label": "Secrets (Passbolt)", "type": "url"},
+]
+# Date de mise en inactivité d'un client (WF 4), lue par la fiche client.
+NETBOX_TENANT_CUSTOM_FIELDS = [
+    {"name": "inactive_since", "label": "Inactif depuis", "type": "date"},
 ]
 
 # Templates de host Icinga, un par type d'hébergement. Les VM sont simulées :
@@ -175,6 +179,13 @@ def seed_netbox() -> None:
                 "/api/extras/custom-fields/",
                 {"name": custom_field["name"]},
                 {**custom_field, "object_types": ["virtualization.virtualmachine"]},
+            )
+        for custom_field in NETBOX_TENANT_CUSTOM_FIELDS:
+            find_or_create_netbox_object(
+                client,
+                "/api/extras/custom-fields/",
+                {"name": custom_field["name"]},
+                {**custom_field, "object_types": ["tenancy.tenant"]},
             )
 
 

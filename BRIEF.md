@@ -212,6 +212,20 @@ Sert à interrompre puis reprendre le travail. Branche en cours : `feat/project_
 - Étape 6 : `demo/SCENARIO.md` (préparation, puis 9 temps sur ≈ 10-11 min : problème, point de départ, greffe en 3 lignes, `--check`, exécution, tour des outils, relance sans doublon, panne et retour à la normale, conclusion ; tableau de dépannage). Client de démo **Garage Lambert** (`garage-lambert`, VM `vm-web-gl01`), créé à la main dans OpenProject pendant la préparation, comme le ferait le CP. Répété sur des projets jetables (`repetition-scenario`, `repetition-scenario-2`, restés sur le banc) : playbook ≈ 15 s, tâche de panne en ≈ 6 s. Lien vers le scénario en tête du README.
 - **Étape 6 terminée.**
 
-**Prochaine étape : étape 7, optionnelle (WF 4 mise en inactivité, puis WF 2 cas 3), ou la liste « hors périmètre » du README.**
+- Étape 7, WF 4 : playbook `ansible/deactivate_client.yml -e project=<id>`.
+  - Lecture `ops vm list <projet>` (JSON). Le mode d'hébergement est déduit du template Director (ADR 0022).
+  - Arrêt simulé de l'hébergement, pour les VM pas encore offline seulement : snapshot puis extinction en dédié, coupure du vhost en mutualisé. Un rapport `reports/<date>_deactivate_<vm>.txt` est écrit.
+  - Commandes appelées dans l'ordre, une par outil et à l'échelle du client : `ops vm offline`, `ops host disable` (désactivation Director puis déploiement), `ops secret archive` (dossier client déplacé dans « Archives », partagé avec l'admin seul, ADR 0023), `ops client mark-inactive` (champ NetBox `inactive_since`, ADR 0021), `ops client-sheet update` (bandeau « Client inactif depuis le … », host désactivé = non supervisé), `ops task create`, puis `ops client archive` en dernier.
+  - Code : lecture partagée `read/find_client_inventory.py` (tenant + VM, reprend le correctif du tenant absent) ; nouveaux appels `update_object` (NetBox), `disable_host` (Director), `move_folder` (Passbolt) et `archive_project` (OpenProject).
+  - Seed : champ `inactive_since` sur les tenants.
+  - `ops task create` sur un projet archivé répond « rien à faire » : OpenProject refuse d'en lister les tâches (403), et la tâche du WF 4 est créée avant l'archivage.
+  - Bonus dans `SCENARIO.md`. 32 tests unitaires.
+  - Vérifié sur `repetition-scenario` :
+    - `--check` n'écrit rien ;
+    - exécution réelle : VM offline, host absent d'Icinga 2 (404), dossier rangé dans « Archives » pour ops comme pour l'admin (vérifié en base), client inactif, fiche avec bandeau, tâche clôturée de 0,25 h, projet archivé ;
+    - relance : « rien à faire » partout.
+- **WF 4 terminé.**
+
+**Prochaine étape : étape 7, suite optionnelle (WF 2 cas 3 : `htaccess.yml`), ou la liste « hors périmètre » du README.**
 
 **Décisions** : toutes tracées dans [`docs/adr/`](docs/adr/README.md), un fichier par décision (y compris les décisions remplacées). Organisation du travail : une même branche `feat/project_init` pour le banc, la mise en place des outils et les étapes 2 à 5.

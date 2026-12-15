@@ -49,6 +49,13 @@ def create_object(client: httpx.Client, endpoint: str, payload: dict) -> dict:
     return response.json()
 
 
+def update_object(client: httpx.Client, endpoint: str, object_id: int, changes: dict) -> dict:
+    """Modifie les champs `changes` d'un objet (PATCH partiel). Effet de bord : écriture dans NetBox."""
+    response = client.patch(f"{endpoint}{object_id}/", json=changes)
+    response.raise_for_status()
+    return response.json()
+
+
 def build_public_link(object_path: str) -> str:
     """Lien public (navigateur) vers un objet, ex. « /virtualization/virtual-machines/3/ »."""
     return f"{load_settings().netbox_public_url}{object_path}"

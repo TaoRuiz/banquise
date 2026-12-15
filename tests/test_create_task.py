@@ -8,7 +8,7 @@ from ops.actions.write import create_task as create_task_module
 from ops.actions.write.create_task import create_task, format_hours_as_iso_duration
 from tests.conftest import build_fake_client_context
 
-PROJECT = {"id": 7, "name": "Boulangerie Martin", "identifier": "boulangerie-martin"}
+PROJECT = {"id": 7, "name": "Boulangerie Martin", "identifier": "boulangerie-martin", "active": True}
 
 
 @pytest.fixture
@@ -41,6 +41,16 @@ def test_existing_task_is_not_created_again(fake_openproject: MagicMock) -> None
     assert "déjà présente" in report
     fake_openproject.create_work_package.assert_not_called()
     fake_openproject.create_time_entry.assert_not_called()
+
+
+def test_archived_project_gets_no_task(fake_openproject: MagicMock, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(create_task_module, "find_project", lambda identifier: PROJECT | {"active": False})
+
+    report = create_task("boulangerie-martin", "Mise en inactivité", "récap", 0.25, "admin.sys", dry_run=False)
+
+    assert "archivé" in report
+    fake_openproject.find_work_package_by_subject.assert_not_called()
+    fake_openproject.create_work_package.assert_not_called()
 
 
 def test_dry_run_writes_nothing(fake_openproject: MagicMock) -> None:

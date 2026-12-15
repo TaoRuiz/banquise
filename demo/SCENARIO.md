@@ -164,6 +164,22 @@ $PLAYBOOK $PARAMS
 - Rejouable sans risque, et `--check` montre tout avant d'agir.
 - Les choix techniques sont tracés dans `docs/adr/`.
 
+## Bonus : le client s'en va (+2 min, si le temps le permet)
+
+À faire en dernier : le projet du client sera archivé.
+
+```bash
+docker compose exec -w /workspace/ansible ansible ansible-playbook deactivate_client.yml --check -e project=garage-lambert
+docker compose exec -w /workspace/ansible ansible ansible-playbook deactivate_client.yml -e project=garage-lambert
+```
+
+À montrer :
+
+- **NetBox** : la VM est `Offline`, et le client a la date « Inactif depuis ».
+- **Icinga Web** : `vm-web-gl01` n'est plus supervisé. Si la supervision était restée active, éteindre la VM aurait ouvert une tâche de panne (WF 3).
+- **Passbolt** : le dossier « Garage Lambert » est rangé dans « Archives ».
+- **OpenProject** : le projet est archivé, et sa fiche affiche « Client inactif depuis le … ». La tâche de mise en inactivité a été clôturée juste avant l'archivage.
+
 ---
 
 ## En cas de problème

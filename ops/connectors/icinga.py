@@ -34,6 +34,14 @@ def create_host(client: httpx.Client, payload: dict) -> None:
     client.post("/host", json=payload).raise_for_status()
 
 
+def disable_host(client: httpx.Client, host_name: str) -> None:
+    """Désactive un host dans Director (conservé, mais plus envoyé à Icinga 2 au prochain déploiement).
+
+    Effet de bord : écriture dans Director, actif après `deploy_configuration`.
+    """
+    client.post("/host", params={"name": host_name}, json={"disabled": True}).raise_for_status()
+
+
 def deploy_configuration(client: httpx.Client) -> None:
     """Déploie la configuration Director vers Icinga 2, qui la recharge.
 

@@ -35,6 +35,11 @@ def create_task(
     OpenProject. Lève `ActionError` si l'assigné ou un statut fermé manque.
     """
     project = find_project(project_identifier)
+    # Un projet archivé n'accepte plus de tâche, et OpenProject refuse même
+    # d'en lister les tâches (403). L'archivage étant la dernière étape du
+    # WF 4, sa tâche a été créée avant : relancer le playbook ne fait rien.
+    if not project["active"]:
+        return f"Projet « {project['name']} » archivé : aucune tâche ajoutée, rien à faire."
     today = date.today().isoformat()
 
     with openproject.build_client() as client:

@@ -4,6 +4,7 @@ Chaque sous-commande reste fine : elle lit ses arguments, appelle une action
 ou un connecteur, puis affiche le résultat en français.
 """
 
+import json
 import sys
 from collections.abc import Callable
 from enum import StrEnum
@@ -12,9 +13,15 @@ import httpx
 import typer
 
 from ops.actions.errors import ActionError
+from ops.actions.read.list_client_servers import list_client_servers
+from ops.actions.write.archive_client import archive_client
+from ops.actions.write.archive_client_secrets import archive_client_secrets
 from ops.actions.write.create_host import HostingMode, VmType, create_host
 from ops.actions.write.create_task import create_task
 from ops.actions.write.create_vm import create_vm
+from ops.actions.write.disable_client_hosts import disable_client_hosts
+from ops.actions.write.mark_client_inactive import mark_client_inactive
+from ops.actions.write.set_client_vms_offline import set_client_vms_offline
 from ops.actions.write.store_secret import store_secret
 from ops.actions.write.update_client_sheet import update_client_sheet
 from ops.connectors import bookstack, icinga, netbox, openproject, passbolt
@@ -33,6 +40,8 @@ client_sheet_app = typer.Typer(help="Fiche client (description du projet OpenPro
 app.add_typer(client_sheet_app, name="client-sheet")
 task_app = typer.Typer(help="Tâches et temps passé dans OpenProject.", no_args_is_help=True)
 app.add_typer(task_app, name="task")
+client_app = typer.Typer(help="Cycle de vie du client (inactivité, archivage).", no_args_is_help=True)
+app.add_typer(client_app, name="client")
 
 DRY_RUN_HELP = "Affiche les écritures prévues sans rien écrire."
 
@@ -170,3 +179,60 @@ def task_create(
 ) -> None:
     """Crée une tâche clôturée du jour, assignée, avec le temps passé."""
     run_action_and_report(lambda: create_task(project, subject, summary, spent_hours, assignee, dry_run))
+
+
+# --- Mise en inactivité d'un client (WF 4) : une commande par outil, toutes à
+# l'échelle du client, dans l'ordre du playbook deactivate_client.yml.
+
+PROJECT_ARGUMENT_HELP = "Identifiant du projet OpenProject du client."
+
+
+@vm_app.command("list")
+def vm_list(project: str = typer.Argument(help=PROJECT_ARGUMENT_HELP)) -> None:
+    """Liste les VM du client en JSON (nom, statut, application, mode d'hébergement), pour les playbooks."""
+    run_action_and_report(lambda: json.dumps(list_client_servers(project), ensure_ascii=False))
+
+
+@vm_app.command("offline")
+def vm_offline(
+    project: str = typer.Argument(help=PROJECT_ARGUMENT_HELP),
+    dry_run: bool = typer.Option(False, "--dry-run", help=DRY_RUN_HELP),
+) -> None:
+    """Passe toutes les VM du client en « offline » dans NetBox."""
+    run_action_and_report(lambda: set_client_vms_offline(project, dry_run))
+
+
+@host_app.command("disable")
+def host_disable(
+    project: str = typer.Argument(help=PROJECT_ARGUMENT_HELP),
+    dry_run: bool = typer.Option(False, "--dry-run", help=DRY_RUN_HELP),
+) -> None:
+    """Désactive la supervision de tous les hosts du client, puis déploie."""
+    run_action_and_report(lambda: disable_client_hosts(project, dry_run))
+
+
+@secret_app.command("archive")
+def secret_archive(
+    project: str = typer.Argument(help=PROJECT_ARGUMENT_HELP),
+    dry_run: bool = typer.Option(False, "--dry-run", help=DRY_RUN_HELP),
+) -> None:
+    """Déplace le dossier Passbolt du client dans « Archives » (accès restreint)."""
+    run_action_and_report(lambda: archive_client_secrets(project, dry_run))
+
+
+@client_app.command("mark-inactive")
+def client_mark_inactive(
+    project: str = typer.Argument(help=PROJECT_ARGUMENT_HELP),
+    dry_run: bool = typer.Option(False, "--dry-run", help=DRY_RUN_HELP),
+) -> None:
+    """Marque le client inactif depuis aujourd'hui (NetBox), pour la fiche client."""
+    run_action_and_report(lambda: mark_client_inactive(project, dry_run))
+
+
+@client_app.command("archive")
+def client_archive(
+    project: str = typer.Argument(help=PROJECT_ARGUMENT_HELP),
+    dry_run: bool = typer.Option(False, "--dry-run", help=DRY_RUN_HELP),
+) -> None:
+    """Archive le projet OpenProject du client (à faire en dernier)."""
+    run_action_and_report(lambda: archive_client(project, dry_run))

@@ -124,6 +124,23 @@ docker compose logs -f ops-webhook           # rappel chaque minute → « déj�
 
 La tâche reste ouverte : l'admin sys la clôture lui-même avec le temps passé et la cause.
 
+### WF 4 : mise en inactivité d'un client
+
+```bash
+cd demo
+docker compose exec -w /workspace/ansible ansible ansible-playbook deactivate_client.yml -e project=fromagerie-dupont
+```
+
+Dans l'ordre :
+1. arrêt de l'hébergement simulé, avec un rapport dans `reports/` ;
+2. VM en offline dans NetBox ;
+3. supervision désactivée dans Icinga, pour que le WF 3 n'ouvre pas de tâche de panne ;
+4. dossier Passbolt rangé dans « Archives » ;
+5. fiche client « Client inactif depuis le … » ;
+6. tâche clôturée avec le temps, puis projet OpenProject archivé en dernier.
+
+Rien n'est supprimé. `--check` montre tout sans écrire, et relancer ne fait rien de plus.
+
 Tests unitaires (connecteurs mockés) :
 
 ```bash

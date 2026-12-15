@@ -257,6 +257,11 @@ def create_folder(session: PassboltSession, name: str) -> dict[str, Any]:
     return session.post_body("/folders.json", {"name": name, "folder_parent_id": None})
 
 
+def move_folder(session: PassboltSession, folder_id: str, parent_folder_id: str) -> None:
+    """Déplace un dossier (et son contenu) dans un autre dossier. Effet de bord : écriture dans Passbolt."""
+    session.put_body(f"/move/folder/{folder_id}.json", {"folder_parent_id": parent_folder_id})
+
+
 def find_user_with_public_key(session: PassboltSession, username: str) -> dict[str, Any]:
     """Renvoie l'utilisateur (avec sa clé publique) dont l'identifiant est `username`."""
     users = session.get_body("/users.json", params={"filter[search]": username, "contain[gpgkey]": 1})

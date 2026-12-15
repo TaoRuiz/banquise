@@ -101,6 +101,15 @@ def update_project_description(client: httpx.Client, project_id: int, markdown: 
     client.patch(f"/api/v3/projects/{project_id}", json={"description": {"raw": markdown}}).raise_for_status()
 
 
+def archive_project(client: httpx.Client, project_id: int) -> None:
+    """Archive un projet : il reste lisible, mais plus modifiable.
+
+    OpenProject refuse (403) d'archiver un projet déjà archivé : vérifier
+    son attribut `active` avant. Effet de bord : écriture dans OpenProject.
+    """
+    client.patch(f"/api/v3/projects/{project_id}", json={"active": False}).raise_for_status()
+
+
 def ping() -> str:
     """Vérifie l'accès API en lisant l'utilisateur propriétaire du jeton.
 

@@ -27,3 +27,6 @@ Modèle : Statut, Contexte, Décision, Conséquences (quelques lignes chacun).
 | [0018](0018-webhook-token-and-form-body.md) | Webhook protégé par jeton, notification envoyée en formulaire | Acceptée |
 | [0019](0019-icinga-notifications-outside-director.md) | Notifications Icinga vers ops définies hors Director | Acceptée |
 | [0020](0020-simulated-outage-through-icinga-api.md) | Panne de démo provoquée par l'API Icinga | Acceptée |
+| [0021](0021-client-inactivity-date-in-netbox.md) | Date d'inactivité du client stockée dans NetBox | Acceptée |
+| [0022](0022-hosting-mode-read-from-director-template.md) | Mode d'hébergement déduit du template Director | Acceptée |
+| [0023](0023-passbolt-archives-folder.md) | Secrets d'un client inactif rangés dans « Archives » | Acceptée |
