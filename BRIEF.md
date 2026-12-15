@@ -202,7 +202,7 @@ Sert à interrompre puis reprendre le travail. Branche en cours : `feat/project_
 - Étape 4 : `ansible/ansible.cfg` (inventaire localhost), rôle `ansible/roles/ops_sync` (defaults + tasks : 5 appels `ops` en `argv`, mot de passe sur stdin en `no_log`, `--check` ⇒ `--dry-run`, compte rendu final) et playbook `ansible/new_client.yml` (contrôle des paramètres, IP simulée stable dérivée du nom, mot de passe root généré, rapport `reports/<date>_create_vm_<vm>.txt` rendu au propriétaire du repo, puis `include_role: ops_sync`). Contrat du rôle : ADR 0016. Seed : 2e client vierge « Fromagerie Dupont » (`fromagerie-dupont`). Vérifié sur `fromagerie-dupont` vierge : `--check` n'écrit rien (ops en dry-run, pas de rapport) ; exécution réelle → secret Passbolt partagé, VM NetBox, host Icinga, fiche client, tâche clôturée 0,5 h, rapport ; relance → « rien à faire » partout (seul le rapport est réécrit).
 - **Étape 4 terminée** : critères de la section 9 atteints pour le WF 1 (un seul playbook depuis un projet vide, greffe en 3 lignes, dry-run, pas de doublon, pas de secret en clair).
 
-**Reste à faire, hors étape en cours** : la liste « hors périmètre » de la section 10 dans le README (dont la mention de la future surcouche MCP). Heure des rapports simulés en UTC (fuseau du conteneur `ansible`).
+**Reste à faire, hors étape en cours** : heure des rapports simulés en UTC (fuseau du conteneur `ansible`), notée dans les limites du README.
 
 - Étape 5 : webhook `ops/webhook.py` (FastAPI, `POST /alerts/icinga`, jeton Bearer, corps en formulaire) dans le service compose `ops-webhook` (port 8000, non exposé). Actions `ops/actions/alert.py` (alerte + fichier d'état), `write/open_alert_task.py` (tâche « Panne : … » assignée à `ALERT_ASSIGNEE_LOGIN`, description client / host / sonde / état / message / lien Icinga) et `write/comment_alert_recovery.py` (commentaire, sans clôture). Icinga : `demo/icinga/notify-ops.sh` + `ops-notifications.conf` (règle sur les hosts qui ont `openproject_project`, rappel 1 min). Panne de démo : `demo/simulate-outage.sh <host> [--recover]`. Nouvelles clés : `ALERT_ASSIGNEE_LOGIN` (.env), `OPS_WEBHOOK_TOKEN` (demo/.env). ADR 0017 à 0020. 27 tests unitaires. Vérifié sur `vm-web-fd01` : panne → une tâche (Nouveau, Alex Système, Fromagerie Dupont) ; rappel 1 min plus tard → « déjà suivie » ; retour UP → commentaire, état vidé ; jeton absent ou faux → 401.
 - **Étape 5 terminée** : critère « une panne = une seule tâche, retour OK = commentaire » atteint.
@@ -235,6 +235,8 @@ Sert à interrompre puis reprendre le travail. Branche en cours : `feat/project_
   - Bug corrigé en route : le lien du commentaire pointait sur le site au lieu de Passbolt. Le commentaire de la tâche 44 garde ce mauvais lien ; la tâche 45, refaite après correction, a le bon.
 - **Étape 7 terminée** (WF 4 et WF 2 cas 3). Les cas 1 et 2 du WF 2 (`ops tache maj`, `ops doc ecrire` pour Claude Code via BookStack) restent à faire si besoin.
 
-**Prochaine étape : la liste « hors périmètre » du README (section 10 du brief), puis relecture d'ensemble.**
+- README : section « Hors périmètre et questions en suspens ». Elle reprend la section 10 du brief (dont la surcouche MCP), les cas 1 et 2 du WF 2 et les limites connues du POC, avec leurs ADR.
+
+**Prochaine étape : relecture d'ensemble (à décider).**
 
 **Décisions** : toutes tracées dans [`docs/adr/`](docs/adr/README.md), un fichier par décision (y compris les décisions remplacées). Organisation du travail : une même branche `feat/project_init` pour le banc, la mise en place des outils et les étapes 2 à 5.

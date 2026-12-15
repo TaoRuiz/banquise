@@ -158,3 +158,31 @@ Tests unitaires (connecteurs mockés) :
 ```bash
 docker compose exec ansible python -m pytest -p no:cacheprovider tests/
 ```
+
+## Hors périmètre et questions en suspens
+
+Ces points ne sont pas implémentés dans le POC :
+
+- **Notifications d'alerte** (Mattermost, mail, astreinte) : l'organisation reste à définir. Piste : Mattermost en temps réel, et le mail pour les CRITICAL durables et l'astreinte. Aujourd'hui, une panne crée seulement une tâche OpenProject (WF 3).
+- **Client inactif en mutualisé** : durée de conservation de la base de données du client.
+- **Domaines et certificats d'un client inactif** : arrêt du renouvellement, ou restitution au client.
+- **NetBox seule source de vérité** : import automatique NetBox → Icinga Director, et mode d'hébergement stocké dans NetBox (aujourd'hui déduit du template Icinga, ADR 0022). Piste v2.
+- **Surcouche MCP** : les actions d'`ops` sont des fonctions Python bien nommées, déjà partagées par la CLI, Ansible et le webhook. Une surcouche MCP pourrait les exposer telles quelles à un assistant (ex. Claude Code), sans réécrire la logique.
+- **Plus tard** :
+  - un portail ;
+  - la synchronisation LDAP/AD (les groupes OpenProject sont réservés à l'édition Enterprise) ;
+  - Semaphore UI pour lancer les playbooks.
+- **WF 2, cas 1 et 2** : Claude Code qui renseigne la tâche, le temps et la documentation BookStack après validation du dev, via des commandes CLI dédiées. Seul le cas 3 (htaccess) est fait.
+- **Autres processus** :
+  - arrivée et départ d'un collaborateur ;
+  - mise en production ;
+  - renouvellements (certificats, domaines, mises à jour de sécurité) ;
+  - changement d'infra ;
+  - reporting du temps et facturation.
+- **Limites connues du POC** :
+  - infra simulée ;
+  - Passbolt en HTTP (ADR 0003) ;
+  - Director appelé avec le compte `icingaadmin` (ADR 0009) ;
+  - archives Passbolt partagées avec le seul admin sys (ADR 0023) ;
+  - pas de rotation des mots de passe htaccess (ADR 0024) ;
+  - heures des rapports simulés en UTC.
