@@ -226,6 +226,15 @@ Sert à interrompre puis reprendre le travail. Branche en cours : `feat/project_
     - relance : « rien à faire » partout.
 - **WF 4 terminé.**
 
-**Prochaine étape : étape 7, suite optionnelle (WF 2 cas 3 : `htaccess.yml`), ou la liste « hors périmètre » du README.**
+- Étape 7, WF 2 cas 3 : playbook `ansible/htaccess.yml -e project=<id> -e task=<n°> -e site=<URL>`.
+  - Paramètre `site` ajouté au brief (ADR 0024).
+  - Étapes : mot de passe généré en `no_log` ; `ops secret store` (« htaccess <site> », sur stdin) ; htaccess simulé et rapport `reports/<date>_htaccess_<projet>_<tâche>.txt`, uniquement si le secret vient d'être créé ; puis `ops task close`.
+  - Nouvelle action `write/close_task.py` + `ops task close <projet> <n°> --comment --spent-hours --assignee [--dry-run]` : refuse une tâche d'un autre client ; commentaire, puis temps, puis statut fermé (lockVersion relu) ; une tâche déjà fermée n'est pas touchée.
+  - 35 tests unitaires.
+  - Vérifié sur `fromagerie-dupont` : `--check` n'écrit rien ; exécution réelle (secret Passbolt, rapport, tâche 44 clôturée avec PT15M) ; relance sans effet ; tâche inconnue ou d'un autre client → erreur claire.
+  - Bug corrigé en route : le lien du commentaire pointait sur le site au lieu de Passbolt. Le commentaire de la tâche 44 garde ce mauvais lien ; la tâche 45, refaite après correction, a le bon.
+- **Étape 7 terminée** (WF 4 et WF 2 cas 3). Les cas 1 et 2 du WF 2 (`ops tache maj`, `ops doc ecrire` pour Claude Code via BookStack) restent à faire si besoin.
+
+**Prochaine étape : la liste « hors périmètre » du README (section 10 du brief), puis relecture d'ensemble.**
 
 **Décisions** : toutes tracées dans [`docs/adr/`](docs/adr/README.md), un fichier par décision (y compris les décisions remplacées). Organisation du travail : une même branche `feat/project_init` pour le banc, la mise en place des outils et les étapes 2 à 5.

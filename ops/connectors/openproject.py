@@ -83,6 +83,28 @@ def create_time_entry(client: httpx.Client, payload: dict) -> dict:
     return response.json()
 
 
+def get_work_package(client: httpx.Client, work_package_id: int) -> dict | None:
+    """Lit une tâche par son numéro, None si elle n'existe pas (ou n'est pas visible)."""
+    response = client.get(f"/api/v3/work_packages/{work_package_id}")
+    if response.status_code == 404:
+        return None
+    response.raise_for_status()
+    return response.json()
+
+
+def update_work_package(client: httpx.Client, work_package: dict, changes: dict) -> None:
+    """Modifie une tâche (PATCH partiel). Effet de bord : écriture dans OpenProject.
+
+    OpenProject exige le `lockVersion` lu avec la tâche : une modification
+    faite entre-temps par quelqu'un d'autre est refusée (409) au lieu d'être
+    écrasée.
+    """
+    client.patch(
+        f"/api/v3/work_packages/{work_package['id']}",
+        json={"lockVersion": work_package["lockVersion"], **changes},
+    ).raise_for_status()
+
+
 def add_work_package_comment(client: httpx.Client, work_package_id: int, markdown: str) -> None:
     """Ajoute un commentaire (Markdown) à l'activité d'une tâche. Effet de bord : écriture dans OpenProject."""
     client.post(

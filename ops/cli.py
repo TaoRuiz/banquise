@@ -16,6 +16,7 @@ from ops.actions.errors import ActionError
 from ops.actions.read.list_client_servers import list_client_servers
 from ops.actions.write.archive_client import archive_client
 from ops.actions.write.archive_client_secrets import archive_client_secrets
+from ops.actions.write.close_task import close_task
 from ops.actions.write.create_host import HostingMode, VmType, create_host
 from ops.actions.write.create_task import create_task
 from ops.actions.write.create_vm import create_vm
@@ -179,6 +180,19 @@ def task_create(
 ) -> None:
     """Crée une tâche clôturée du jour, assignée, avec le temps passé."""
     run_action_and_report(lambda: create_task(project, subject, summary, spent_hours, assignee, dry_run))
+
+
+@task_app.command("close")
+def task_close(
+    project: str = typer.Argument(help="Identifiant du projet OpenProject du client."),
+    task_id: int = typer.Argument(help="Numéro de la tâche à clôturer."),
+    comment: str = typer.Option(..., help="Ce qui a été fait (Markdown, sans secret)."),
+    spent_hours: float = typer.Option(..., help="Temps passé en heures (ex. 0.25)."),
+    assignee: str = typer.Option(..., help="Login OpenProject de la personne qui a fait l'intervention."),
+    dry_run: bool = typer.Option(False, "--dry-run", help=DRY_RUN_HELP),
+) -> None:
+    """Clôture une tâche existante : commentaire, temps passé, statut fermé."""
+    run_action_and_report(lambda: close_task(project, task_id, comment, spent_hours, assignee, dry_run))
 
 
 # --- Mise en inactivité d'un client (WF 4) : une commande par outil, toutes à

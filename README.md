@@ -141,6 +141,18 @@ Dans l'ordre :
 
 Rien n'est supprimé. `--check` montre tout sans écrire, et relancer ne fait rien de plus.
 
+### WF 2, cas 3 : protection htaccess demandée par un client
+
+La demande est une tâche ouverte dans le projet du client (ici la n° 44) :
+
+```bash
+cd demo
+docker compose exec -w /workspace/ansible ansible ansible-playbook htaccess.yml \
+  -e project=fromagerie-dupont -e task=44 -e site=https://preprod.fromagerie-dupont.fr
+```
+
+Le playbook génère le mot de passe, le range dans Passbolt, applique le htaccess (simulé, avec un rapport dans `reports/`), puis clôture la tâche : un commentaire avec le lien Passbolt, et 0,25 h de temps passé. Une tâche déjà clôturée n'est pas modifiée. Une tâche existante peut aussi se clôturer seule avec `ops task close`.
+
 Tests unitaires (connecteurs mockés) :
 
 ```bash
