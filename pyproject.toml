@@ -1,0 +1,21 @@
+# Paquet Python « ops » : la colle entre OpenProject, NetBox, Passbolt,
+# Icinga et BookStack. Installé sur la machine qui lance Ansible, il fournit
+# la commande `ops`.
+
+[project]
+name = "ops"
+version = "0.1.0"
+description = "POC : automatisation de la saisie entre les outils d'exploitation"
+requires-python = ">=3.13"
+dependencies = [
+    "httpx>=0.29,<0.30",
+    "typer>=0.29,<0.30",
+    "pydantic-settings>=2.16,<3",
+]
+
+[project.scripts]
+ops = "ops.cli:app"
+
+[build-system]
+requires = ["hatchling>=1.33"]
+build-backend = "hatchling.build"

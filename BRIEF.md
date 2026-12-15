@@ -193,6 +193,9 @@ Sert à interrompre puis reprendre le travail. Branche en cours : `feat/project_
 - Jetons d'API créés par `demo/create-api-tokens.sh` (console Rails pour OpenProject, API « provision » pour NetBox, console Laravel pour BookStack) et rangés dans `.env` à la racine (modèle : `.env.example`). Script idempotent, valeurs jamais affichées. Icinga Director : identifiants `icingaadmin` pour l'instant.
 - Une même branche `feat/project_init` pour le banc (« init ») et la mise en place des outils (« initial setup »).
 
+- Étape 2, partie 1 (mise en place Python) : `pyproject.toml` (hatchling ; httpx, typer, pydantic-settings), `ops/config.py` (pydantic-settings, `.env` à la racine, secrets en `SecretStr`), `ops/cli.py` (Typer, vide). Le conteneur `ansible` installe ops en mode éditable au démarrage (`ops --help` sert de healthcheck). `.env.example` à la racine contient les URL vues depuis le réseau du banc ; `demo/create-api-tokens.sh` crée `.env` depuis ce modèle et remplace les `changeme` (y compris le mot de passe Director).
+- OpenProject accepte le nom de service `openproject` (`OPENPROJECT_ADDITIONAL__HOST__NAMES`), sinon l'API répond 400 depuis le réseau du banc.
+
 **Étape 1 terminée.** L'accès API Passbolt pour `ops` (clé GPG d'un compte, go-passbolt-cli) relève du risque n° 2 et sera traité à l'étape 2.
 
 **Prochaine étape : étape 2 (connecteurs, `ops ping <outil>`, réponses aux 4 risques de la section 7).**

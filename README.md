@@ -42,10 +42,19 @@ Ouvrir le lien affiché dans le navigateur équipé de l'extension, puis choisir
 Une fois le banc démarré, depuis la racine du repo :
 
 ```bash
-demo/create-api-tokens.sh   # crée les jetons OpenProject, NetBox et BookStack dans .env
+demo/create-api-tokens.sh   # crée .env depuis .env.example et y range les accès API
 ```
 
-Le script ne recrée pas un jeton déjà présent dans `.env` et n'affiche jamais les valeurs.
+Le script ne recrée pas un accès déjà renseigné dans `.env` et n'affiche jamais les valeurs.
+
+### CLI ops
+
+La CLI est installée dans le conteneur `ansible` à son démarrage, depuis le repo monté :
+
+```bash
+cd demo
+docker compose exec ansible ops --help
+```
 
 La machine qui lance Ansible est le conteneur `ansible` :
 

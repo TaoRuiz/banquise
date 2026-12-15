@@ -1,0 +1,49 @@
+"""Lecture de la configuration d'ops : URL des outils et jetons d'API.
+
+Les valeurs viennent des variables d'environnement ou, à défaut, du fichier
+.env à la racine du repo (non commité, modèle : .env.example). Aucun secret
+n'est jamais passé en argument de la CLI.
+"""
+
+from functools import cache
+from pathlib import Path
+
+from pydantic import SecretStr
+from pydantic_settings import BaseSettings, SettingsConfigDict
+
+REPOSITORY_ROOT = Path(__file__).resolve().parent.parent
+
+
+class Settings(BaseSettings):
+    """Configuration complète d'ops.
+
+    Chaque attribut correspond à une variable d'environnement du même nom en
+    majuscules (ex. `openproject_url` ↔ `OPENPROJECT_URL`). Les secrets sont
+    typés `SecretStr` : ils s'affichent masqués (`**********`) dans les logs
+    et les messages d'erreur, et ne sont lus qu'au moment de l'appel HTTP.
+    """
+
+    model_config = SettingsConfigDict(env_file=REPOSITORY_ROOT / ".env", extra="ignore")
+
+    openproject_url: str
+    openproject_api_token: SecretStr
+
+    netbox_url: str
+    netbox_api_token: SecretStr
+
+    bookstack_url: str
+    bookstack_api_token: SecretStr
+
+    # Director s'appelle via Icinga Web 2, avec un compte de l'interface web.
+    icinga_director_url: str
+    icinga_director_user: str
+    icinga_director_password: SecretStr
+
+
+@cache
+def load_settings() -> Settings:
+    """Charge la configuration une seule fois par exécution.
+
+    Lève une erreur de validation pydantic si une variable obligatoire manque.
+    """
+    return Settings()

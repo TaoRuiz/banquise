@@ -29,6 +29,9 @@ services:
       # Doit correspondre à l'URL utilisée dans le navigateur, sinon
       # OpenProject refuse les requêtes (protection contre l'usurpation d'hôte).
       OPENPROJECT_HOST__NAME: localhost:8080
+      # Nom de service autorisé en plus : la CLI ops appelle l'API depuis le
+      # réseau du banc (conteneur ansible) via http://openproject.
+      OPENPROJECT_ADDITIONAL__HOST__NAMES: "[openproject]"
       OPENPROJECT_HTTPS: "false"
       OPENPROJECT_DEFAULT__LANGUAGE: fr
       # Mot de passe du compte « admin » créé au premier démarrage, sans
@@ -400,8 +403,16 @@ services:
     working_dir: /workspace
     volumes:
       - ..:/workspace
-    # Aucun service à lancer : le conteneur reste simplement disponible.
-    command: ["sleep", "infinity"]
+    # Installe la CLI ops depuis le repo monté (mode éditable : une
+    # modification du code est prise en compte sans réinstaller), puis le
+    # conteneur reste simplement disponible.
+    command: ["sh", "-c", "pip install --quiet --root-user-action=ignore -e /workspace && exec sleep infinity"]
+    healthcheck:
+      test: ["CMD", "ops", "--help"]
+      start_period: 120s
+      interval: 10s
+      timeout: 10s
+      retries: 3
 
 volumes:
   openproject-pgdata:

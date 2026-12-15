@@ -1,13 +1,15 @@
 #!/usr/bin/env bash
-# Crée les jetons d'API utilisés par la CLI « ops » et les range dans le
+# Crée les accès API utilisés par la CLI « ops » et les range dans le
 # fichier .env à la racine du repo (non commité, modèle : .env.example).
 #
 # À lancer une fois, depuis l'hôte, quand le banc est démarré :
 #   demo/create-api-tokens.sh
 #
-# Idempotent : un jeton déjà présent dans .env n'est pas recréé. Pour en
-# régénérer un, supprimer sa ligne dans .env puis relancer le script.
-# Les jetons ne sont jamais affichés : ils vont directement dans .env.
+# Si .env n'existe pas, il est créé depuis .env.example (URL du banc).
+# Idempotent : un accès déjà renseigné dans .env (valeur autre que
+# « changeme ») n'est pas recréé. Pour en régénérer un, remettre sa valeur à
+# « changeme » puis relancer le script.
+# Les secrets ne sont jamais affichés : ils vont directement dans .env.
 set -euo pipefail
 
 DEMO_DIR="$(cd "$(dirname "$0")" && pwd)"
@@ -18,21 +20,23 @@ set -a
 . "$DEMO_DIR/.env"
 set +a
 
-touch "$OPS_ENV_FILE"
+[ -f "$OPS_ENV_FILE" ] || cp "$DEMO_DIR/../.env.example" "$OPS_ENV_FILE"
 chmod 600 "$OPS_ENV_FILE"
 
-# Vrai si la variable est déjà définie dans le .env d'ops.
+# Vrai si la variable a déjà une vraie valeur dans le .env d'ops.
 is_token_already_stored() {
-  grep -q "^$1=" "$OPS_ENV_FILE"
+  grep -q "^$1=" "$OPS_ENV_FILE" && ! grep -q "^$1=changeme$" "$OPS_ENV_FILE"
 }
 
-# Ajoute « NOM=valeur » au .env d'ops, sans rien afficher de la valeur.
+# Écrit « NOM=valeur » dans le .env d'ops, en remplaçant l'éventuelle ligne
+# existante (« changeme »), sans rien afficher de la valeur.
 store_token() {
   local variable_name="$1" token_value="$2"
   if [ -z "$token_value" ]; then
-    echo "Échec : jeton vide pour $variable_name" >&2
+    echo "Échec : valeur vide pour $variable_name" >&2
     exit 1
   fi
+  sed -i "/^$variable_name=/d" "$OPS_ENV_FILE"
   echo "$variable_name=$token_value" >> "$OPS_ENV_FILE"
   echo "$variable_name enregistré dans .env"
 }
@@ -80,3 +84,5 @@ create_bookstack_token() {
 is_token_already_stored OPENPROJECT_API_TOKEN || store_token OPENPROJECT_API_TOKEN "$(create_openproject_token)"
 is_token_already_stored NETBOX_API_TOKEN || store_token NETBOX_API_TOKEN "$(create_netbox_token)"
 is_token_already_stored BOOKSTACK_API_TOKEN || store_token BOOKSTACK_API_TOKEN "$(create_bookstack_token)"
+# Director n'a pas de jeton : ops utilise le compte icingaadmin d'Icinga Web 2.
+is_token_already_stored ICINGA_DIRECTOR_PASSWORD || store_token ICINGA_DIRECTOR_PASSWORD "$ICINGAWEB_ADMIN_PASSWORD"
