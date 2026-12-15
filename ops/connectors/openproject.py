@@ -19,6 +19,15 @@ def build_client() -> httpx.Client:
     )
 
 
+def get_project(client: httpx.Client, identifier: str) -> dict | None:
+    """Lit un projet par son identifiant (ex. boulangerie-martin), None s'il n'existe pas."""
+    response = client.get(f"/api/v3/projects/{identifier}")
+    if response.status_code == 404:
+        return None
+    response.raise_for_status()
+    return response.json()
+
+
 def ping() -> str:
     """Vérifie l'accès API en lisant l'utilisateur propriétaire du jeton.
 

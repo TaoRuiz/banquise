@@ -21,3 +21,4 @@ Modèle : Statut, Contexte, Décision, Conséquences (quelques lignes chacun).
 | [0012](0012-passbolt-via-go-passbolt-cli.md) | Passbolt via go-passbolt-cli | Remplacée par 0013 |
 | [0013](0013-passbolt-native-encryption.md) | Passbolt : connexion et chiffrement faits par ops | Acceptée |
 | [0014](0014-simulated-host-checks-with-dummy.md) | Contrôles de host simulés avec la commande Icinga `dummy` | Acceptée |
+| [0015](0015-client-secrets-folder-shared-with-sysadmin.md) | Un dossier Passbolt par client, partagé avec l'admin sys | Acceptée |

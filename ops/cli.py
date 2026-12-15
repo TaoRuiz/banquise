@@ -4,18 +4,59 @@ Chaque sous-commande reste fine : elle lit ses arguments, appelle une action
 ou un connecteur, puis affiche le résultat en français.
 """
 
+import sys
 from collections.abc import Callable
 from enum import StrEnum
 
 import httpx
 import typer
 
+from ops.actions.errors import ActionError
+from ops.actions.write.store_secret import store_secret
 from ops.connectors import bookstack, icinga, netbox, openproject, passbolt
 
 app = typer.Typer(
     help="Automatisation de la saisie entre OpenProject, NetBox, Passbolt, Icinga et BookStack.",
     no_args_is_help=True,
 )
+secret_app = typer.Typer(help="Secrets des clients dans Passbolt.", no_args_is_help=True)
+app.add_typer(secret_app, name="secret")
+
+DRY_RUN_HELP = "Affiche les écritures prévues sans rien écrire."
+
+
+def run_action_and_report(action: Callable[[], str]) -> None:
+    """Exécute une action et affiche son compte rendu, ou l'erreur puis sort en code 1.
+
+    Les messages d'erreur ne contiennent jamais de secret : httpx n'affiche
+    que l'URL et le code HTTP, les erreurs d'ops sont rédigées sans valeur
+    sensible.
+    """
+    try:
+        report = action()
+    except ActionError as error:
+        typer.echo(f"Erreur : {error}", err=True)
+        raise typer.Exit(code=1)
+    except (httpx.HTTPError, passbolt.PassboltError) as error:
+        typer.echo(f"Échec d'un appel API : {error}", err=True)
+        raise typer.Exit(code=1)
+    typer.echo(report)
+
+
+def read_password_from_stdin() -> str:
+    """Lit le mot de passe sur l'entrée standard (jamais en argument de la CLI).
+
+    Ansible le transmet par `stdin` avec `no_log` ; un argument serait visible
+    dans la liste des processus et l'historique du shell.
+    """
+    if sys.stdin.isatty():
+        typer.echo("Erreur : le mot de passe se lit sur l'entrée standard (ex. via un pipe).", err=True)
+        raise typer.Exit(code=2)
+    password = sys.stdin.read().rstrip("\n")
+    if not password:
+        typer.echo("Erreur : mot de passe vide sur l'entrée standard.", err=True)
+        raise typer.Exit(code=2)
+    return password
 
 
 class Tool(StrEnum):
@@ -57,3 +98,17 @@ def ping(tool: Tool = typer.Argument(help="Outil à tester.")) -> None:
         typer.echo(f"{tool} : échec ({error})", err=True)
         raise typer.Exit(code=1)
     typer.echo(f"{tool} : OK, {description}")
+
+
+@secret_app.command("store")
+def secret_store(
+    project: str = typer.Argument(help="Identifiant du projet OpenProject du client."),
+    name: str = typer.Argument(help="Nom du secret (ex. « SSH root vm-web-01 »)."),
+    username: str = typer.Option(..., help="Identifiant associé au mot de passe."),
+    uri: str = typer.Option(..., help="Adresse du service (ex. ssh://vm-web-01)."),
+    dry_run: bool = typer.Option(False, "--dry-run", help=DRY_RUN_HELP),
+) -> None:
+    """Range un mot de passe, lu sur l'entrée standard, dans le dossier Passbolt du client."""
+    # En dry-run rien n'est écrit : inutile d'exiger le mot de passe.
+    password = "" if dry_run else read_password_from_stdin()
+    run_action_and_report(lambda: store_secret(project, name, username, uri, password, dry_run))

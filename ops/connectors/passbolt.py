@@ -99,9 +99,28 @@ class PassboltSession:
             raise PassboltError("Réponse de Passbolt non signée par la clé du serveur.")
         return str(decryption_result)
 
-    def get_body(self, path: str) -> Any:
+    def decrypt(self, armored_message: str) -> str:
+        """Déchiffre un message pour ops (ou pour une clé importée), sans contrôle du signataire.
+
+        Sert aux métadonnées des ressources, signées par l'utilisateur qui les
+        a écrites, quel qu'il soit.
+        """
+        decryption_result = self.gpg.decrypt(
+            armored_message, passphrase=self.user_key_passphrase, always_trust=True
+        )
+        if not decryption_result.ok:
+            raise PassboltError(f"Déchiffrement impossible : {decryption_result.status}")
+        return str(decryption_result)
+
+    def get_body(self, path: str, params: dict[str, Any] | None = None) -> Any:
         """GET sur l'API, renvoie le champ « body » de l'enveloppe Passbolt."""
-        response = self.http_client.get(path)
+        response = self.http_client.get(path, params=params)
+        response.raise_for_status()
+        return response.json()["body"]
+
+    def put_body(self, path: str, payload: dict[str, Any]) -> Any:
+        """PUT JSON sur l'API, renvoie le champ « body » de l'enveloppe Passbolt."""
+        response = self.http_client.put(path, json=payload)
         response.raise_for_status()
         return response.json()["body"]
 
@@ -225,6 +244,87 @@ def create_resource(
         },
     )
     return created_resource["id"]
+
+
+def find_folder_by_name(session: PassboltSession, name: str) -> dict[str, Any] | None:
+    """Cherche un dossier visible par ops, par son nom exact (dossiers v4 : nom en clair)."""
+    folders = session.get_body("/folders.json", params={"filter[search]": name})
+    return next((folder for folder in folders if folder["name"] == name), None)
+
+
+def create_folder(session: PassboltSession, name: str) -> dict[str, Any]:
+    """Crée un dossier à la racine de l'espace d'ops. Effet de bord : écriture dans Passbolt."""
+    return session.post_body("/folders.json", {"name": name, "folder_parent_id": None})
+
+
+def find_user_with_public_key(session: PassboltSession, username: str) -> dict[str, Any]:
+    """Renvoie l'utilisateur (avec sa clé publique) dont l'identifiant est `username`."""
+    users = session.get_body("/users.json", params={"filter[search]": username, "contain[gpgkey]": 1})
+    user = next((candidate for candidate in users if candidate["username"] == username), None)
+    if user is None:
+        raise PassboltError(f"Utilisateur Passbolt « {username} » introuvable.")
+    return user
+
+
+def share_folder_with_user(session: PassboltSession, folder_id: str, user_id: str) -> None:
+    """Donne au compte `user_id` les droits de propriétaire sur le dossier.
+
+    Type de permission Passbolt : 1 = lecture, 7 = modification, 15 = propriétaire.
+    Effet de bord : écriture dans Passbolt.
+    """
+    session.put_body(
+        f"/share/folder/{folder_id}.json",
+        {"permissions": [{"is_new": True, "aro": "User", "aro_foreign_key": user_id, "type": 15}]},
+    )
+
+
+def share_resource_with_user(
+    session: PassboltSession, resource_id: str, user: dict[str, Any], password: str
+) -> None:
+    """Partage une ressource avec un utilisateur, propriétaire comme ops.
+
+    Le secret doit être rechiffré pour la clé publique du destinataire : c'est
+    pourquoi le partage se fait à la création, tant que le mot de passe est
+    connu. Effet de bord : écriture dans Passbolt.
+    """
+    recipient_fingerprint = session.import_public_key(user["gpgkey"]["armored_key"])
+    secret = {"object_type": "PASSBOLT_SECRET_DATA", "password": password}
+    session.put_body(
+        f"/share/resource/{resource_id}.json",
+        {
+            "permissions": [{"is_new": True, "aro": "User", "aro_foreign_key": user["id"], "type": 15}],
+            "secrets": [{"user_id": user["id"], "data": session.encrypt_and_sign(json.dumps(secret), recipient_fingerprint)}],
+        },
+    )
+
+
+def import_shared_metadata_private_key(session: PassboltSession) -> None:
+    """Importe la clé privée de métadonnées partagée, reçue chiffrée pour ops.
+
+    Sans elle, ops ne peut pas lire le nom des ressources (métadonnées v5
+    chiffrées), donc pas vérifier qu'un secret existe déjà.
+    """
+    metadata_keys = session.get_body("/metadata/keys.json", params={"contain[metadata_private_keys]": 1})
+    for metadata_key in metadata_keys:
+        for private_key in metadata_key.get("metadata_private_keys") or []:
+            private_key_data = json.loads(session.decrypt(private_key["data"]))
+            session.gpg.import_keys(private_key_data["armored_key"])
+            return
+    raise PassboltError("La clé privée de métadonnées n'est pas partagée avec ops.")
+
+
+def list_resource_names_in_folder(session: PassboltSession, folder_id: str) -> list[str]:
+    """Renvoie le nom (déchiffré) de chaque ressource du dossier.
+
+    Nécessite `import_shared_metadata_private_key()` au préalable.
+    """
+    resources = session.get_body("/resources.json", params={"filter[has-parent]": folder_id})
+    return [json.loads(session.decrypt(resource["metadata"]))["name"] for resource in resources]
+
+
+def build_folder_link(folder_id: str) -> str:
+    """Lien public vers un dossier Passbolt, à écrire dans les autres outils."""
+    return f"{load_settings().passbolt_public_url}/app/folders/view/{folder_id}"
 
 
 def ping() -> str:

@@ -29,7 +29,11 @@ class Settings(BaseSettings):
     openproject_api_token: SecretStr
 
     netbox_url: str
+    # URL publique (navigateur), pour les liens écrits dans la fiche client.
+    netbox_public_url: str
     netbox_api_token: SecretStr
+    # Cluster où sont rangées les VM créées par ops.
+    netbox_cluster: str
 
     bookstack_url: str
     bookstack_api_token: SecretStr
@@ -44,11 +48,16 @@ class Settings(BaseSettings):
     passbolt_user_id: str
     passbolt_user_private_key_file: Path
     passbolt_user_password: SecretStr
+    # Compte humain (admin sys) avec qui ops partage les secrets des clients :
+    # sans partage, seul le compte d'ops pourrait les lire.
+    passbolt_share_with_username: str
 
     # Director s'appelle via Icinga Web 2, avec un compte de l'interface web.
     icinga_director_url: str
     icinga_director_user: str
     icinga_director_password: SecretStr
+    # URL publique d'Icinga Web 2, pour les liens vers l'état d'un host.
+    icinga_web_public_url: str
 
 
 @cache
