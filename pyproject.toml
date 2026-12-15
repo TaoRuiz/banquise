@@ -15,6 +15,10 @@ dependencies = [
     "python-gnupg>=0.5.7,<0.6",
 ]
 
+[project.optional-dependencies]
+# Tests unitaires des actions, connecteurs mockés : pip install -e ".[test]"
+test = ["pytest>=9.2,<10"]
+
 [project.scripts]
 ops = "ops.cli:app"
 

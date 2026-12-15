@@ -196,6 +196,12 @@ Sert à interrompre puis reprendre le travail. Branche en cours : `feat/project_
 - Étape 3, partie 4 : action `write/create_host.py` + `ops host create <projet> <host> --address --vm-type web|bdd --hosting-mode dedicated|shared [--dry-run]`. Template = `mutualise` en mutualisé, sinon le type de VM. Variables du host : `openproject_project` et `client_name` (serviront au webhook du WF 3). Déploiement Director après création seulement. Vérifié : dry-run (dédié et mutualisé), création, relance sans doublon, host UP dans Icinga 2 (« VM simulée (web) »).
 - Étape 3, partie 5 : action `write/update_client_sheet.py` + `ops client-sheet update <projet> [--dry-run]`. La fiche est **calculée** (pas de paramètres) : VM du tenant dans NetBox (lien, application, statut), lien d'état Icinga si le host est supervisé, lien du dossier Passbolt ; écrite dans la description du projet seulement si elle change. Vérifié : dry-run (affiche la fiche), écriture, relance sans écriture, Markdown rendu en HTML (tableau + liens).
 - Étape 3, partie 6 : action `write/create_task.py` + `ops task create <projet> <titre> --summary --spent-hours --assignee [--dry-run]` : tâche du 1er type du projet, 1er statut fermé (« Clôturé »), datée du jour, assignée, récapitulatif en description, temps saisi au nom de l'assigné et rattaché à la tâche. Doublon détecté par titre exact, statuts fermés inclus. Nouvelle clé `OPENPROJECT_PUBLIC_URL`. Vérifié : dry-run, création (Clôturé, Alex Système, PT30M), relance sans doublon, assigné inconnu → erreur claire.
+- Étape 3, partie 7 : tests unitaires `tests/` (pytest, dépendance optionnelle `test`, installée par le conteneur `ansible`) : 18 tests, connecteurs mockés, config factice (le vrai `.env` n'est pas lu) — choix du template, durée ISO, fiche client, pas d'écriture en dry-run ni sur objet existant. Commandes du WF 1 et des tests dans le README.
+- **Étape 3 terminée** : 5 actions d'écriture du WF 1 avec `--dry-run` et idempotence, testées à la main sur le banc et par tests unitaires.
+
+**Reste à faire, hors étape en cours** : la liste « hors périmètre » de la section 10 dans le README (dont la mention de la future surcouche MCP).
+
+**Prochaine étape : étape 4 (rôle `ops_sync` + playbook `new_client.yml`, infra simulée, démo WF 1 de bout en bout).**
 
 **Décisions** : toutes tracées dans [`docs/adr/`](docs/adr/README.md), un fichier par décision (y compris les décisions remplacées). Organisation du travail : une même branche `feat/project_init` pour le banc, la mise en place des outils et l'étape 2.
 

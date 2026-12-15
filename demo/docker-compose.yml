@@ -406,7 +406,7 @@ services:
     # Installe la CLI ops depuis le repo monté (mode éditable : une
     # modification du code est prise en compte sans réinstaller), puis le
     # conteneur reste simplement disponible.
-    command: ["sh", "-c", "pip install --quiet --root-user-action=ignore -e /workspace && exec sleep infinity"]
+    command: ["sh", "-c", "pip install --quiet --root-user-action=ignore -e '/workspace[test]' && exec sleep infinity"]
     healthcheck:
       test: ["CMD", "ops", "--help"]
       start_period: 120s

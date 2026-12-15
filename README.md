@@ -78,3 +78,20 @@ La machine qui lance Ansible est le conteneur `ansible` :
 ```bash
 docker compose exec ansible bash   # le repo est monté dans /workspace
 ```
+
+Actions du WF 1 (nouveau client), depuis ce conteneur. Toutes acceptent `--dry-run` et ne créent pas de doublon si on les relance :
+
+```bash
+# Le mot de passe se lit sur l'entrée standard, jamais en argument
+generate-password | ops secret store boulangerie-martin "SSH root vm-web-01" --username root --uri ssh://vm-web-01
+ops vm create boulangerie-martin vm-web-01 --application https://boulangerie-martin.fr
+ops host create boulangerie-martin vm-web-01 --address 10.0.10.11 --vm-type web --hosting-mode dedicated
+ops client-sheet update boulangerie-martin
+ops task create boulangerie-martin "Mise en service de vm-web-01" --summary "…" --spent-hours 0.5 --assignee admin.sys
+```
+
+Tests unitaires (connecteurs mockés) :
+
+```bash
+docker compose exec ansible python -m pytest -p no:cacheprovider tests/
+```
