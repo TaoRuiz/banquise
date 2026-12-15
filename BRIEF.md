@@ -207,6 +207,8 @@ Sert à interrompre puis reprendre le travail. Branche en cours : `feat/project_
 - Étape 5 : webhook `ops/webhook.py` (FastAPI, `POST /alerts/icinga`, jeton Bearer, corps en formulaire) dans le service compose `ops-webhook` (port 8000, non exposé). Actions `ops/actions/alert.py` (alerte + fichier d'état), `write/open_alert_task.py` (tâche « Panne : … » assignée à `ALERT_ASSIGNEE_LOGIN`, description client / host / sonde / état / message / lien Icinga) et `write/comment_alert_recovery.py` (commentaire, sans clôture). Icinga : `demo/icinga/notify-ops.sh` + `ops-notifications.conf` (règle sur les hosts qui ont `openproject_project`, rappel 1 min). Panne de démo : `demo/simulate-outage.sh <host> [--recover]`. Nouvelles clés : `ALERT_ASSIGNEE_LOGIN` (.env), `OPS_WEBHOOK_TOKEN` (demo/.env). ADR 0017 à 0020. 27 tests unitaires. Vérifié sur `vm-web-fd01` : panne → une tâche (Nouveau, Alex Système, Fromagerie Dupont) ; rappel 1 min plus tard → « déjà suivie » ; retour UP → commentaire, état vidé ; jeton absent ou faux → 401.
 - **Étape 5 terminée** : critère « une panne = une seule tâche, retour OK = commentaire » atteint.
 
+- Correctif (trouvé en répétant le scénario) : `ops client-sheet update` échouait (NetBox 400) pour un client sans tenant NetBox, donc `ansible-playbook --check` échouait sur un client vierge. Le tenant est maintenant cherché d'abord : absent ⇒ aucun serveur. Test unitaire ajouté (28 tests).
+
 **Prochaine étape : étape 6 (`demo/SCENARIO.md`, script de démo d'environ 10 min).**
 
 **Décisions** : toutes tracées dans [`docs/adr/`](docs/adr/README.md), un fichier par décision (y compris les décisions remplacées). Organisation du travail : une même branche `feat/project_init` pour le banc, la mise en place des outils et les étapes 2 à 5.

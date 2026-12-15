@@ -6,6 +6,7 @@ from ops.actions.read.find_project import find_project
 from ops.connectors import icinga, netbox, openproject
 
 VIRTUAL_MACHINES_ENDPOINT = "/api/virtualization/virtual-machines/"
+TENANTS_ENDPOINT = "/api/tenancy/tenants/"
 
 
 def build_client_sheet(virtual_machines: list[dict], supervised_host_names: set[str], secrets_link: str | None) -> str:
@@ -48,7 +49,15 @@ def update_client_sheet(project_identifier: str, dry_run: bool) -> str:
     project = find_project(project_identifier)
 
     with netbox.build_client() as netbox_client:
-        virtual_machines = netbox.list_objects(netbox_client, VIRTUAL_MACHINES_ENDPOINT, {"tenant": project_identifier})
+        # NetBox répond 400 si le filtre nomme un tenant inexistant : un client
+        # pas encore inventorié (ex. dry-run avant « ops vm create ») n'a
+        # simplement aucun serveur.
+        tenant = netbox.find_first_object(netbox_client, TENANTS_ENDPOINT, {"slug": project_identifier})
+        virtual_machines = (
+            netbox.list_objects(netbox_client, VIRTUAL_MACHINES_ENDPOINT, {"tenant_id": str(tenant["id"])})
+            if tenant is not None
+            else []
+        )
     with icinga.build_director_client() as director_client:
         supervised_host_names = {
             virtual_machine["name"]
