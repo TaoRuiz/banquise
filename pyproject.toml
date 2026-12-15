@@ -11,6 +11,8 @@ dependencies = [
     "httpx>=0.29,<0.30",
     "typer>=0.29,<0.30",
     "pydantic-settings>=2.16,<3",
+    # Chiffrement OpenPGP pour Passbolt (pilote le binaire gpg du système).
+    "python-gnupg>=0.5.7,<0.6",
 ]
 
 [project.scripts]

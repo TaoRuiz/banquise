@@ -50,9 +50,9 @@ def ping(tool: Tool = typer.Argument(help="Outil à tester.")) -> None:
     """Vérifie qu'un outil est joignable et que son accès API est accepté."""
     try:
         description = PING_BY_TOOL[tool]()
-    except (httpx.HTTPError, passbolt.PassboltCliError) as error:
+    except (httpx.HTTPError, passbolt.PassboltError) as error:
         # Le message d'httpx contient l'URL et le code HTTP, jamais les
-        # en-têtes ; celui de go-passbolt-cli ne reprend pas la clé : aucun
+        # en-têtes ; ceux de PassboltError ne reprennent aucune clé : aucun
         # secret ne peut s'afficher ici.
         typer.echo(f"{tool} : échec ({error})", err=True)
         raise typer.Exit(code=1)

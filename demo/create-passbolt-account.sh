@@ -46,8 +46,8 @@ user_id=$(echo "$setup_url" | awk -F/ '{print $(NF-1)}')
 registration_token=$(echo "$setup_url" | awk -F/ '{print $NF}')
 echo "Compte $OPS_PASSBOLT_EMAIL inscrit."
 
-# 2. Clé GPG RSA 3072 avec une sous-clé de chiffrement (exigée par Passbolt),
-#    générée dans un trousseau temporaire. La clé privée est écrite dans le
+# 2. Clé GPG RSA 3072 : la clé principale signe, la sous-clé ne sert qu'au
+#    chiffrement (exigé par Passbolt), générée dans un trousseau temporaire. La clé privée est écrite dans le
 #    repo monté, puis rendue à l'utilisateur de l'hôte (le conteneur tourne en
 #    root) ; la clé publique sort sur la sortie standard.
 key_passphrase=$(openssl rand -hex 32)
@@ -59,6 +59,7 @@ Key-Type: RSA
 Key-Length: 3072
 Subkey-Type: RSA
 Subkey-Length: 3072
+Subkey-Usage: encrypt
 Name-Real: Ops Automate
 Name-Email: '"$OPS_PASSBOLT_EMAIL"'
 Expire-Date: 0
@@ -87,7 +88,9 @@ print(json.dumps({
         -H 'Content-Type: application/json' -H 'Accept: application/json' --data @- >/dev/null
 echo "Compte $OPS_PASSBOLT_EMAIL activé."
 
-# 4. Phrase de passe de la clé dans .env (remplace « changeme »).
-sed -i "/^PASSBOLT_USER_PASSWORD=/d" "$OPS_ENV_FILE"
+# 4. Identifiant du compte et phrase de passe de la clé dans .env
+#    (remplacent les « changeme »).
+sed -i "/^PASSBOLT_USER_ID=/d; /^PASSBOLT_USER_PASSWORD=/d" "$OPS_ENV_FILE"
+echo "PASSBOLT_USER_ID=$user_id" >> "$OPS_ENV_FILE"
 echo "PASSBOLT_USER_PASSWORD=$key_passphrase" >> "$OPS_ENV_FILE"
-echo "PASSBOLT_USER_PASSWORD enregistré dans .env"
+echo "PASSBOLT_USER_ID et PASSBOLT_USER_PASSWORD enregistrés dans .env"

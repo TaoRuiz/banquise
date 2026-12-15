@@ -34,9 +34,14 @@ class Settings(BaseSettings):
     bookstack_url: str
     bookstack_api_token: SecretStr
 
-    # Compte Passbolt d'ops : clé privée GPG (chemin relatif à la racine du
-    # repo) et phrase de passe qui la protège.
+    # Compte Passbolt d'ops : identifiant (exigé par la connexion JWT), clé
+    # privée GPG (chemin relatif à la racine du repo) et phrase de passe.
     passbolt_url: str
+    # URL publique de Passbolt (celle du navigateur) : le serveur exige ce
+    # domaine exact dans le challenge de connexion, et les liens Passbolt
+    # écrits dans les autres outils doivent l'utiliser.
+    passbolt_public_url: str
+    passbolt_user_id: str
     passbolt_user_private_key_file: Path
     passbolt_user_password: SecretStr
 
