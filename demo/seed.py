@@ -1,8 +1,8 @@
 """Données de départ du banc de démo (à lancer une fois, rejouable sans risque).
 
 Crée ce qui existe déjà dans l'entreprise avant le premier playbook :
-  - OpenProject : un chef de projet, un admin sys, et le projet du client
-    (créé par le CP, vide) dont ils sont membres ;
+  - OpenProject : un chef de projet, un admin sys, et deux projets clients
+    (créés par le CP, vides) dont ils sont membres ;
   - NetBox : le site, le cluster où vivent les VM, et les champs personnalisés
     des VM (application, lien Passbolt) ;
   - Icinga Director : les templates de host web, bdd et mutualise.
@@ -20,8 +20,12 @@ import httpx
 
 from ops.connectors import icinga, netbox, openproject
 
-CLIENT_PROJECT_NAME = "Boulangerie Martin"
-CLIENT_PROJECT_IDENTIFIER = "boulangerie-martin"
+# Projets clients de la démo : (nom, identifiant). Deux clients pour pouvoir
+# montrer le WF 1 sur un projet vierge même après des essais sur l'autre.
+CLIENT_PROJECTS = [
+    ("Boulangerie Martin", "boulangerie-martin"),
+    ("Fromagerie Dupont", "fromagerie-dupont"),
+]
 
 # Utilisateurs OpenProject de la démo : (login, prénom, nom, rôle dans le projet).
 DEMO_USERS = [
@@ -50,24 +54,27 @@ def find_first(elements: list[dict], key: str, value: str) -> dict | None:
 
 
 def seed_openproject() -> None:
-    """Crée les utilisateurs de démo et le projet client, avec ses membres."""
+    """Crée les utilisateurs de démo et les projets clients, avec leurs membres."""
     with openproject.build_client() as client:
         roles = client.get("/api/v3/roles").json()["_embedded"]["elements"]
+        users_with_role = [
+            (find_or_create_user(client, login, first_name, last_name), find_first(roles, "name", role_name), login)
+            for login, first_name, last_name, role_name in DEMO_USERS
+        ]
 
-        project = find_project(client, CLIENT_PROJECT_IDENTIFIER)
-        if project is None:
-            project = client.post(
-                "/api/v3/projects",
-                json={"name": CLIENT_PROJECT_NAME, "identifier": CLIENT_PROJECT_IDENTIFIER},
-            ).raise_for_status().json()
-            print(f"OpenProject : projet « {CLIENT_PROJECT_NAME} » créé")
-        else:
-            print(f"OpenProject : projet « {CLIENT_PROJECT_NAME} » déjà présent")
+        for project_name, project_identifier in CLIENT_PROJECTS:
+            project = find_project(client, project_identifier)
+            if project is None:
+                project = client.post(
+                    "/api/v3/projects",
+                    json={"name": project_name, "identifier": project_identifier},
+                ).raise_for_status().json()
+                print(f"OpenProject : projet « {project_name} » créé")
+            else:
+                print(f"OpenProject : projet « {project_name} » déjà présent")
 
-        for login, first_name, last_name, role_name in DEMO_USERS:
-            user = find_or_create_user(client, login, first_name, last_name)
-            role = find_first(roles, "name", role_name)
-            ensure_membership(client, project["id"], user["id"], role["id"], login)
+            for user, role, login in users_with_role:
+                ensure_membership(client, project["id"], user["id"], role["id"], login)
 
 
 def find_project(client: httpx.Client, identifier: str) -> dict | None:
