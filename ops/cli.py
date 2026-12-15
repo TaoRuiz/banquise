@@ -15,6 +15,7 @@ from ops.actions.errors import ActionError
 from ops.actions.write.create_host import HostingMode, VmType, create_host
 from ops.actions.write.create_vm import create_vm
 from ops.actions.write.store_secret import store_secret
+from ops.actions.write.update_client_sheet import update_client_sheet
 from ops.connectors import bookstack, icinga, netbox, openproject, passbolt
 
 app = typer.Typer(
@@ -27,6 +28,8 @@ vm_app = typer.Typer(help="Inventaire des VM dans NetBox.", no_args_is_help=True
 app.add_typer(vm_app, name="vm")
 host_app = typer.Typer(help="Supervision des hosts dans Icinga (Director).", no_args_is_help=True)
 app.add_typer(host_app, name="host")
+client_sheet_app = typer.Typer(help="Fiche client (description du projet OpenProject).", no_args_is_help=True)
+app.add_typer(client_sheet_app, name="client-sheet")
 
 DRY_RUN_HELP = "Affiche les écritures prévues sans rien écrire."
 
@@ -142,3 +145,12 @@ def host_create(
 ) -> None:
     """Met un host en supervision dans Icinga via Director, puis déploie."""
     run_action_and_report(lambda: create_host(project, name, address, vm_type, hosting_mode, dry_run))
+
+
+@client_sheet_app.command("update")
+def client_sheet_update(
+    project: str = typer.Argument(help="Identifiant du projet OpenProject du client."),
+    dry_run: bool = typer.Option(False, "--dry-run", help=DRY_RUN_HELP),
+) -> None:
+    """Recalcule la fiche client (serveurs, supervision, lien Passbolt) et l'écrit."""
+    run_action_and_report(lambda: update_client_sheet(project, dry_run))

@@ -28,6 +28,11 @@ def get_project(client: httpx.Client, identifier: str) -> dict | None:
     return response.json()
 
 
+def update_project_description(client: httpx.Client, project_id: int, markdown: str) -> None:
+    """Remplace la description du projet (Markdown). Effet de bord : écriture dans OpenProject."""
+    client.patch(f"/api/v3/projects/{project_id}", json={"description": {"raw": markdown}}).raise_for_status()
+
+
 def ping() -> str:
     """Vérifie l'accès API en lisant l'utilisateur propriétaire du jeton.
 

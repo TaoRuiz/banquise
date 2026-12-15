@@ -32,6 +32,16 @@ def find_first_object(client: httpx.Client, endpoint: str, filters: dict[str, st
     return results[0] if results else None
 
 
+def list_objects(client: httpx.Client, endpoint: str, filters: dict[str, str]) -> list[dict]:
+    """Renvoie les objets de `endpoint` qui correspondent aux filtres.
+
+    Une seule page de 1000 résultats : largement assez pour un client.
+    """
+    response = client.get(endpoint, params={**filters, "limit": "1000"})
+    response.raise_for_status()
+    return response.json()["results"]
+
+
 def create_object(client: httpx.Client, endpoint: str, payload: dict) -> dict:
     """Crée un objet sur `endpoint` et le renvoie. Effet de bord : écriture dans NetBox."""
     response = client.post(endpoint, json=payload)
