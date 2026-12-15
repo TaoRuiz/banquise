@@ -83,6 +83,14 @@ def create_time_entry(client: httpx.Client, payload: dict) -> dict:
     return response.json()
 
 
+def add_work_package_comment(client: httpx.Client, work_package_id: int, markdown: str) -> None:
+    """Ajoute un commentaire (Markdown) à l'activité d'une tâche. Effet de bord : écriture dans OpenProject."""
+    client.post(
+        f"/api/v3/work_packages/{work_package_id}/activities",
+        json={"comment": {"raw": markdown}},
+    ).raise_for_status()
+
+
 def build_work_package_link(work_package_id: int) -> str:
     """Lien public (navigateur) vers une tâche."""
     return f"{load_settings().openproject_public_url}/work_packages/{work_package_id}"

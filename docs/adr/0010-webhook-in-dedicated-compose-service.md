@@ -1,6 +1,6 @@
 # 0010 : Le webhook tourne dans un service compose dédié
 
-- **Statut** : Acceptée, à réaliser à l'étape 5 (2026-12-15)
+- **Statut** : Acceptée, réalisée à l'étape 5 (2026-12-15) : service `ops-webhook`, port 8000, non exposé sur l'hôte
 
 ## Contexte
 

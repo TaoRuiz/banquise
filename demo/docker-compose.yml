@@ -248,10 +248,16 @@ services:
       ICINGA_MASTER: "1"
       ICINGA_CN: icinga2
       ICINGA_API_PASSWORD: ${ICINGA_API_PASSWORD:?à définir dans demo/.env}
+      # WF 3 : adresse et jeton du webhook ops, lus par notify-ops.sh.
+      OPS_WEBHOOK_URL: http://ops-webhook:8000/alerts/icinga
+      OPS_WEBHOOK_TOKEN: ${OPS_WEBHOOK_TOKEN:?à définir dans demo/.env}
     command: ["sh", "/icinga2-start.sh"]
     volumes:
       - icinga2-data:/data
       - ./icinga/icinga2-start.sh:/icinga2-start.sh:ro
+      # WF 3 : commande de notification vers le webhook ops, et sa config.
+      - ./icinga/notify-ops.sh:/usr/local/bin/notify-ops.sh:ro
+      - ./icinga/ops-notifications.conf:/data/etc/icinga2/conf.d/ops-notifications.conf:ro
     depends_on:
       icingadb-redis:
         condition: service_healthy
@@ -414,6 +420,32 @@ services:
       timeout: 10s
       retries: 3
 
+  # ---------------------------------------------------------------------------
+  # Webhook ops (WF 3) : reçoit les notifications d'Icinga et ouvre ou
+  # commente les tâches de panne dans OpenProject. Même image que ansible ;
+  # jetons d'API lus dans le .env du repo, comme la CLI.
+  # Non exposé sur l'hôte : seul icinga2 l'appelle, par le réseau du banc.
+  # ---------------------------------------------------------------------------
+  ops-webhook:
+    build: ./ansible-runner
+    working_dir: /workspace
+    environment:
+      # Jeton partagé avec icinga2 : sans lui, le webhook refuse tout.
+      OPS_WEBHOOK_TOKEN: ${OPS_WEBHOOK_TOKEN:?à définir dans demo/.env}
+      # Fichier anti-doublon dans un volume : il survit aux redémarrages et
+      # n'écrit pas dans le repo de l'hôte.
+      ALERT_STATE_FILE: /var/lib/ops-webhook/alert_tasks.json
+    volumes:
+      - ..:/workspace
+      - ops-webhook-state:/var/lib/ops-webhook
+    command: ["sh", "-c", "pip install --quiet --root-user-action=ignore -e /workspace && exec uvicorn ops.webhook:app --host 0.0.0.0 --port 8000"]
+    healthcheck:
+      test: ["CMD-SHELL", "bash -c '</dev/tcp/localhost/8000' || exit 1"]
+      start_period: 120s
+      interval: 10s
+      timeout: 3s
+      retries: 3
+
 volumes:
   openproject-pgdata:
   openproject-assets:
@@ -428,3 +460,4 @@ volumes:
   icinga2-data:
   icinga-db:
   icingaweb2-data:
+  ops-webhook-state:

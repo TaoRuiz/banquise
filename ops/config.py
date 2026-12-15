@@ -61,6 +61,18 @@ class Settings(BaseSettings):
     # URL publique d'Icinga Web 2, pour les liens vers l'état d'un host.
     icinga_web_public_url: str
 
+    # WF 3 : login OpenProject de la personne à qui sont assignées les tâches
+    # de panne (l'admin sys d'astreinte).
+    alert_assignee_login: str
+    # WF 3 : fichier d'état anti-doublon (clé « host!service » → id de la
+    # tâche ouverte). Chemin relatif à la racine du repo ou absolu ; le
+    # service compose ops-webhook le place dans un volume dédié.
+    alert_state_file: Path = Path("state/alert_tasks.json")
+    # WF 3 : jeton partagé entre la commande de notification d'Icinga et le
+    # webhook. Fourni uniquement au service ops-webhook (par le compose) : vide
+    # partout ailleurs, et un webhook sans jeton refuse toutes les alertes.
+    ops_webhook_token: SecretStr = SecretStr("")
+
 
 @cache
 def load_settings() -> Settings:

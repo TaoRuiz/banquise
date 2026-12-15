@@ -16,10 +16,14 @@ Modèle : Statut, Contexte, Décision, Conséquences (quelques lignes chacun).
 | [0007](0007-tools-called-by-service-name.md) | ops appelle les outils par leur nom de service | Acceptée |
 | [0008](0008-client-sheet-is-openproject-project-description.md) | La fiche client est la description du projet OpenProject | Acceptée |
 | [0009](0009-director-accessed-with-icingaadmin.md) | Director appelé avec le compte `icingaadmin` | Acceptée (provisoire) |
-| [0010](0010-webhook-in-dedicated-compose-service.md) | Le webhook tourne dans un service compose dédié | Acceptée (à réaliser à l'étape 5) |
+| [0010](0010-webhook-in-dedicated-compose-service.md) | Le webhook tourne dans un service compose dédié | Acceptée (réalisée à l'étape 5) |
 | [0011](0011-dedicated-passbolt-account-without-browser.md) | Compte Passbolt dédié à ops, créé sans navigateur | Acceptée |
 | [0012](0012-passbolt-via-go-passbolt-cli.md) | Passbolt via go-passbolt-cli | Remplacée par 0013 |
 | [0013](0013-passbolt-native-encryption.md) | Passbolt : connexion et chiffrement faits par ops | Acceptée |
 | [0014](0014-simulated-host-checks-with-dummy.md) | Contrôles de host simulés avec la commande Icinga `dummy` | Acceptée |
 | [0015](0015-client-secrets-folder-shared-with-sysadmin.md) | Un dossier Passbolt par client, partagé avec l'admin sys | Acceptée |
 | [0016](0016-ops-sync-role-contract.md) | Contrat du rôle Ansible `ops_sync` | Acceptée |
+| [0017](0017-alert-deduplication-state-file.md) | Anti-doublon des pannes par fichier d'état | Acceptée |
+| [0018](0018-webhook-token-and-form-body.md) | Webhook protégé par jeton, notification envoyée en formulaire | Acceptée |
+| [0019](0019-icinga-notifications-outside-director.md) | Notifications Icinga vers ops définies hors Director | Acceptée |
+| [0020](0020-simulated-outage-through-icinga-api.md) | Panne de démo provoquée par l'API Icinga | Acceptée |

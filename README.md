@@ -111,6 +111,19 @@ Greffer la synchronisation à un playbook existant (qui définit déjà `project
         name: ops_sync
 ```
 
+### WF 3 : panne détectée par Icinga → tâche OpenProject
+
+Le service `ops-webhook` reçoit les notifications d'Icinga pour tous les hosts créés par `ops host create`. Pour la démo, provoquer une panne puis le retour à la normale :
+
+```bash
+cd demo
+./simulate-outage.sh vm-web-fd01             # host DOWN → tâche de panne assignée à admin.sys
+docker compose logs -f ops-webhook           # rappel chaque minute → « déjà suivie : rien à faire »
+./simulate-outage.sh vm-web-fd01 --recover   # host UP → commentaire sur la tâche
+```
+
+La tâche reste ouverte : l'admin sys la clôture lui-même avec le temps passé et la cause.
+
 Tests unitaires (connecteurs mockés) :
 
 ```bash

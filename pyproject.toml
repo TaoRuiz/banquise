@@ -13,6 +13,9 @@ dependencies = [
     "pydantic-settings>=2.16,<3",
     # Chiffrement OpenPGP pour Passbolt (pilote le binaire gpg du système).
     "python-gnupg>=0.5.7,<0.6",
+    # Webhook des alertes Icinga (WF 3).
+    "fastapi>=0.168,<0.169",
+    "uvicorn>=0.57,<0.58",
 ]
 
 [project.optional-dependencies]

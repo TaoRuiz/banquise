@@ -204,6 +204,9 @@ Sert à interrompre puis reprendre le travail. Branche en cours : `feat/project_
 
 **Reste à faire, hors étape en cours** : la liste « hors périmètre » de la section 10 dans le README (dont la mention de la future surcouche MCP). Heure des rapports simulés en UTC (fuseau du conteneur `ansible`).
 
-**Prochaine étape : étape 5 (WF 3 : webhook `ops-webhook`, commande de notification Icinga, anti-doublon, commentaire au retour OK, déclenchement de panne).**
+- Étape 5 : webhook `ops/webhook.py` (FastAPI, `POST /alerts/icinga`, jeton Bearer, corps en formulaire) dans le service compose `ops-webhook` (port 8000, non exposé). Actions `ops/actions/alert.py` (alerte + fichier d'état), `write/open_alert_task.py` (tâche « Panne : … » assignée à `ALERT_ASSIGNEE_LOGIN`, description client / host / sonde / état / message / lien Icinga) et `write/comment_alert_recovery.py` (commentaire, sans clôture). Icinga : `demo/icinga/notify-ops.sh` + `ops-notifications.conf` (règle sur les hosts qui ont `openproject_project`, rappel 1 min). Panne de démo : `demo/simulate-outage.sh <host> [--recover]`. Nouvelles clés : `ALERT_ASSIGNEE_LOGIN` (.env), `OPS_WEBHOOK_TOKEN` (demo/.env). ADR 0017 à 0020. 27 tests unitaires. Vérifié sur `vm-web-fd01` : panne → une tâche (Nouveau, Alex Système, Fromagerie Dupont) ; rappel 1 min plus tard → « déjà suivie » ; retour UP → commentaire, état vidé ; jeton absent ou faux → 401.
+- **Étape 5 terminée** : critère « une panne = une seule tâche, retour OK = commentaire » atteint.
 
-**Décisions** : toutes tracées dans [`docs/adr/`](docs/adr/README.md), un fichier par décision (y compris les décisions remplacées). Organisation du travail : une même branche `feat/project_init` pour le banc, la mise en place des outils et les étapes 2 et 3.
+**Prochaine étape : étape 6 (`demo/SCENARIO.md`, script de démo d'environ 10 min).**
+
+**Décisions** : toutes tracées dans [`docs/adr/`](docs/adr/README.md), un fichier par décision (y compris les décisions remplacées). Organisation du travail : une même branche `feat/project_init` pour le banc, la mise en place des outils et les étapes 2 à 5.
