@@ -184,30 +184,14 @@ Sert à interrompre puis reprendre le travail. Branche en cours : `feat/project_
 - Étape 2, partie 1 (mise en place Python) : `pyproject.toml` (hatchling ; httpx, typer, pydantic-settings), `ops/config.py` (pydantic-settings, `.env` à la racine, secrets en `SecretStr`), `ops/cli.py` (Typer). Le conteneur `ansible` installe ops en mode éditable au démarrage (`ops --help` sert de healthcheck). `.env.example` à la racine contient les URL vues depuis le réseau du banc ; `demo/create-api-tokens.sh` crée `.env` depuis ce modèle et remplace les `changeme` (y compris le mot de passe Director).
 - Étape 2, partie 2 : connecteurs `ops/connectors/` openproject, netbox, bookstack, icinga (Director), chacun avec `build_client()` et `ping()` ; commande `ops ping <outil>`. Vérifié depuis le conteneur `ansible` : les 4 pings OK, un jeton invalide donne un échec lisible (code 1) sans afficher de secret.
 
-**Décisions prises**
-- Ansible tourne dans le conteneur `ansible` du banc et non sur l'hôte.
-- BookStack démarre avec le banc (plus de profil optionnel).
-- Passbolt servi en HTTP (`PASSBOLT_SSL_FORCE=false`) pour éviter un certificat auto-signé sur la machine de démo.
-- Icinga en Docker avec Icinga DB (l'ancien backend IDO est obsolète). Un seul utilisateur d'API Icinga 2 (`icingaweb`) pour Icinga Web 2 et Director. Pas de démon Director (inutile pour créer des hosts et déployer via l'API).
-- Mots de passe du banc générés aléatoirement dans `demo/.env` (on garde ceux-là pour l'instant).
-- Pas de script d'attente : `docker compose up -d --wait` attend que tous les services soient `healthy`.
-- Icinga DB conservé (≈ 50 Mo) pour voir l'état des hosts et la panne dans Icinga Web pendant la démo.
-- Jetons d'API créés par `demo/create-api-tokens.sh` (console Rails pour OpenProject, API « provision » pour NetBox, console Laravel pour BookStack) et rangés dans `.env` à la racine (modèle : `.env.example`). Script idempotent, valeurs jamais affichées. Icinga Director : identifiants `icingaadmin` pour l'instant.
-- Une même branche `feat/project_init` pour le banc (« init ») et la mise en place des outils (« initial setup »), puis l'étape 2.
-- ops tourne dans le conteneur `ansible` et appelle les outils par leur nom de service (URL dans `.env`). OpenProject accepte ce nom grâce à `OPENPROJECT_ADDITIONAL__HOST__NAMES`, sinon l'API répond 400.
+- Étape 2, partie 3 (risques de la section 7, objets de test supprimés ensuite) :
+  - n° 1, fiche client : wiki non écrivable par l'API → description du projet OpenProject (ADR 0008) ;
+  - n° 2, Passbolt : compte dédié créé sans navigateur (ADR 0011), connexion JWT et chiffrement faits par ops, ressources v5 (ADR 0013, remplace 0012) ; `ops ping passbolt` OK, création + relecture d'un secret testée ;
+  - n° 3, Director : `POST /director/host` (template puis host) → 201, `POST /director/config/deploy` → 200, host visible dans l'API Icinga 2 ;
+  - n° 4, webhook : `icinga2` joint les autres conteneurs par leur nom → service `ops-webhook` à l'étape 5 (ADR 0010).
+- **Étape 2 terminée** : les 5 `ops ping` passent depuis le conteneur `ansible`.
 
-**Réponses aux risques de la section 7 (tests faits à la main, objets de test supprimés ensuite)**
-- Risque n° 1, fiche client : l'API v3 d'OpenProject ne permet **pas** d'écrire une page wiki (`/api/v3/wiki_pages/{id}` : `GET` seulement, plus l'ajout de pièces jointes). Plan B validé : `PATCH /api/v3/projects/{id}` avec `{"description": {"raw": "<markdown>"}}` → 200, Markdown (tableaux, liens) rendu en HTML sur la page d'accueil du projet. **Choix : la fiche client est la description du projet OpenProject.** BookStack reste disponible si on veut une page séparée.
-- Risque n° 3, Director : `POST /director/host` (template avec `check_command` et `max_check_attempts`, puis host qui l'importe, avec `vars`) → 201, puis `POST /director/config/deploy` → 200. Le host apparaît dans l'API Icinga 2 avec ses attributs. Suppression : `DELETE /director/host?name=…`.
-- Risque n° 4, webhook : tous les conteneurs partagent le réseau compose ; `icinga2` (qui a `curl`) joint un service HTTP du conteneur `ansible` par son nom (`http://ansible:<port>`, testé → 200). **Choix : à l'étape 5, le webhook tournera dans un service compose dédié `ops-webhook` (même image que `ansible`), appelé par `curl http://ops-webhook:<port>/…` depuis la commande de notification.**
-
-- Risque n° 2, Passbolt : compte dédié `ops@example.com` (rôle user) créé **sans navigateur** par `demo/create-passbolt-account.sh` : inscription en CLI serveur, clé GPG RSA 3072 générée dans le conteneur (clé principale pour signer, sous-clé pour chiffrer), activation par `POST /setup/complete/{id}.json`. Clé privée dans `.passbolt/ops-private.asc` (gitignored, 600), identifiant et phrase de passe dans `.env`.
-  - Premier essai avec go-passbolt-cli abandonné : il n'accepte le mot de passe à stocker qu'en argument (`--password`), donc visible dans la liste des processus. **Décision de l'utilisateur : on chiffre nous-mêmes.**
-  - Connecteur `ops/connectors/passbolt.py` natif (httpx + python-gnupg, gpg du conteneur) : connexion JWT par challenge GPG (`/auth/verify.json`, `/auth/jwt/login.json`, version de protocole `1.0.0`, domaine = `PASSBOLT_PUBLIC_URL` exact, sinon refus), trousseau GPG temporaire par session. Signature forcée par la clé principale (`<empreinte>!`), seule acceptée par le serveur.
-  - L'instance n'autorise que les ressources **v5** : métadonnées (`PASSBOLT_RESOURCE_METADATA`) chiffrées pour la clé de métadonnées partagée (`/metadata/keys.json`, `metadata_key_type: shared_key`), secret (`PASSBOLT_SECRET_DATA`) chiffré pour la clé d'ops. `create_resource()` testé : création, relecture du secret chiffré, déchiffrement identique, puis suppression de la ressource de test.
-  - `ops ping passbolt` OK ; une mauvaise phrase de passe donne un message clair.
-
-**Étape 2 terminée** : les 5 `ops ping` passent depuis le conteneur `ansible`.
+**Décisions** : toutes tracées dans [`docs/adr/`](docs/adr/README.md), un fichier par décision (y compris les décisions remplacées). Organisation du travail : une même branche `feat/project_init` pour le banc, la mise en place des outils et l'étape 2.
 
 **À prévoir à l'étape 3** : partager les secrets du client (dossier Passbolt) avec les humains (admin ou groupe), ce qui demande de chiffrer le secret pour leurs clés aussi.
 

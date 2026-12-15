@@ -1,0 +1,22 @@
+# Décisions d'architecture (ADR)
+
+Un fichier par décision, numéroté dans l'ordre. Une décision remplacée n'est
+pas supprimée : son statut passe à « Remplacée par NNNN ».
+
+Modèle : Statut, Contexte, Décision, Conséquences (quelques lignes chacun).
+
+| N° | Décision | Statut |
+|---|---|---|
+| [0001](0001-ansible-runs-in-demo-container.md) | Ansible et la CLI ops tournent dans un conteneur du banc | Acceptée |
+| [0002](0002-bookstack-starts-with-the-bench.md) | BookStack démarre avec le banc | Acceptée |
+| [0003](0003-passbolt-over-http-on-the-bench.md) | Passbolt servi en HTTP sur le banc | Acceptée |
+| [0004](0004-icinga-with-icingadb-and-director.md) | Icinga en Docker avec Icinga DB et Director | Acceptée |
+| [0005](0005-bench-secrets-and-ops-env.md) | Secrets du banc et accès API d'ops dans deux `.env` générés | Acceptée |
+| [0006](0006-compose-wait-instead-of-wait-script.md) | `docker compose up --wait` au lieu d'un script d'attente | Acceptée |
+| [0007](0007-tools-called-by-service-name.md) | ops appelle les outils par leur nom de service | Acceptée |
+| [0008](0008-client-sheet-is-openproject-project-description.md) | La fiche client est la description du projet OpenProject | Acceptée |
+| [0009](0009-director-accessed-with-icingaadmin.md) | Director appelé avec le compte `icingaadmin` | Acceptée (provisoire) |
+| [0010](0010-webhook-in-dedicated-compose-service.md) | Le webhook tourne dans un service compose dédié | Acceptée (à réaliser à l'étape 5) |
+| [0011](0011-dedicated-passbolt-account-without-browser.md) | Compte Passbolt dédié à ops, créé sans navigateur | Acceptée |
+| [0012](0012-passbolt-via-go-passbolt-cli.md) | Passbolt via go-passbolt-cli | Remplacée par 0013 |
+| [0013](0013-passbolt-native-encryption.md) | Passbolt : connexion et chiffrement faits par ops | Acceptée |
