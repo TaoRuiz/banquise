@@ -21,6 +21,29 @@ def build_client() -> httpx.Client:
     )
 
 
+def find_first_object(client: httpx.Client, endpoint: str, filters: dict[str, str]) -> dict | None:
+    """Renvoie le premier objet de `endpoint` qui correspond aux filtres, sinon None.
+
+    Ex. : find_first_object(client, "/api/tenancy/tenants/", {"slug": "boulangerie-martin"}).
+    """
+    response = client.get(endpoint, params=filters)
+    response.raise_for_status()
+    results = response.json()["results"]
+    return results[0] if results else None
+
+
+def create_object(client: httpx.Client, endpoint: str, payload: dict) -> dict:
+    """Crée un objet sur `endpoint` et le renvoie. Effet de bord : écriture dans NetBox."""
+    response = client.post(endpoint, json=payload)
+    response.raise_for_status()
+    return response.json()
+
+
+def build_public_link(object_path: str) -> str:
+    """Lien public (navigateur) vers un objet, ex. « /virtualization/virtual-machines/3/ »."""
+    return f"{load_settings().netbox_public_url}{object_path}"
+
+
 def ping() -> str:
     """Vérifie l'accès API en lisant l'état du serveur (jeton exigé).
 

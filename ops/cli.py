@@ -12,6 +12,7 @@ import httpx
 import typer
 
 from ops.actions.errors import ActionError
+from ops.actions.write.create_vm import create_vm
 from ops.actions.write.store_secret import store_secret
 from ops.connectors import bookstack, icinga, netbox, openproject, passbolt
 
@@ -21,6 +22,8 @@ app = typer.Typer(
 )
 secret_app = typer.Typer(help="Secrets des clients dans Passbolt.", no_args_is_help=True)
 app.add_typer(secret_app, name="secret")
+vm_app = typer.Typer(help="Inventaire des VM dans NetBox.", no_args_is_help=True)
+app.add_typer(vm_app, name="vm")
 
 DRY_RUN_HELP = "Affiche les écritures prévues sans rien écrire."
 
@@ -112,3 +115,14 @@ def secret_store(
     # En dry-run rien n'est écrit : inutile d'exiger le mot de passe.
     password = "" if dry_run else read_password_from_stdin()
     run_action_and_report(lambda: store_secret(project, name, username, uri, password, dry_run))
+
+
+@vm_app.command("create")
+def vm_create(
+    project: str = typer.Argument(help="Identifiant du projet OpenProject du client."),
+    name: str = typer.Argument(help="Nom de la VM (ex. vm-web-01)."),
+    application: str = typer.Option(..., help="Application hébergée (ex. https://boulangerie-martin.fr)."),
+    dry_run: bool = typer.Option(False, "--dry-run", help=DRY_RUN_HELP),
+) -> None:
+    """Inscrit une VM dans NetBox, rattachée au client, avec le lien vers ses secrets."""
+    run_action_and_report(lambda: create_vm(project, name, application, dry_run))
