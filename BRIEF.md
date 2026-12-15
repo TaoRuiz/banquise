@@ -180,7 +180,9 @@ Sert à interrompre puis reprendre le travail. Branche en cours : `feat/project_
 - Étape 1, partie 1 : `demo/docker-compose.yml` avec OpenProject 18, NetBox v4.7 (+ worker, PostgreSQL, 2 Valkey), Passbolt CE 5.19 (+ MariaDB), BookStack v26.12 (+ MariaDB) et le conteneur `ansible` (`demo/ansible-runner/Dockerfile`). Secrets internes dans `demo/.env` (modèle : `demo/.env.example`). Tous les services passent `healthy`, les 4 UI répondent en HTTP 200. Lancement décrit dans le README.
 - Étape 1, partie 2 : Icinga dans le compose, en images officielles : `icinga2` 2.16 (maître, API 5665), `icingadb` 1.6 + `icingadb-redis` (Valkey), `icinga-db` (MariaDB avec les bases icingadb, icingaweb, director), `icingaweb2` 2.14 (modules Icinga DB Web + Director, configurés par variables d'environnement) sur le port 8083, et `director-init` (une seule exécution : migrations, kickstart, premier déploiement). Scripts du banc dans `demo/icinga/`. Vérifié : connexion Icinga Web OK, API REST Director OK (zones importées), déploiement Director OK.
 - Étape 1, partie 3 : jetons d'API OpenProject, NetBox et BookStack dans `.env`, chacun vérifié par un appel à son API.
-- Étape 1, partie 4 : compte admin Passbolt `admin@example.com` créé en CLI et activé dans le navigateur (commande dans le README). Phrase de passe connue de l'utilisateur seulement, jamais stockée dans le repo.
+- Étape 1, partie 4 : compte admin Passbolt `admin@example.com` créé en CLI et activé dans le navigateur (commande dans le README). Phrase de passe connue de l'utilisateur seulement, jamais stockée dans le repo. **Étape 1 terminée.**
+- Étape 2, partie 1 (mise en place Python) : `pyproject.toml` (hatchling ; httpx, typer, pydantic-settings), `ops/config.py` (pydantic-settings, `.env` à la racine, secrets en `SecretStr`), `ops/cli.py` (Typer). Le conteneur `ansible` installe ops en mode éditable au démarrage (`ops --help` sert de healthcheck). `.env.example` à la racine contient les URL vues depuis le réseau du banc ; `demo/create-api-tokens.sh` crée `.env` depuis ce modèle et remplace les `changeme` (y compris le mot de passe Director).
+- Étape 2, partie 2 : connecteurs `ops/connectors/` openproject, netbox, bookstack, icinga (Director), chacun avec `build_client()` et `ping()` ; commande `ops ping <outil>`. Vérifié depuis le conteneur `ansible` : les 4 pings OK, un jeton invalide donne un échec lisible (code 1) sans afficher de secret.
 
 **Décisions prises**
 - Ansible tourne dans le conteneur `ansible` du banc et non sur l'hôte.
@@ -191,11 +193,11 @@ Sert à interrompre puis reprendre le travail. Branche en cours : `feat/project_
 - Pas de script d'attente : `docker compose up -d --wait` attend que tous les services soient `healthy`.
 - Icinga DB conservé (≈ 50 Mo) pour voir l'état des hosts et la panne dans Icinga Web pendant la démo.
 - Jetons d'API créés par `demo/create-api-tokens.sh` (console Rails pour OpenProject, API « provision » pour NetBox, console Laravel pour BookStack) et rangés dans `.env` à la racine (modèle : `.env.example`). Script idempotent, valeurs jamais affichées. Icinga Director : identifiants `icingaadmin` pour l'instant.
-- Une même branche `feat/project_init` pour le banc (« init ») et la mise en place des outils (« initial setup »).
+- Une même branche `feat/project_init` pour le banc (« init ») et la mise en place des outils (« initial setup »), puis l'étape 2.
+- ops tourne dans le conteneur `ansible` et appelle les outils par leur nom de service (URL dans `.env`). OpenProject accepte ce nom grâce à `OPENPROJECT_ADDITIONAL__HOST__NAMES`, sinon l'API répond 400.
 
-- Étape 2, partie 1 (mise en place Python) : `pyproject.toml` (hatchling ; httpx, typer, pydantic-settings), `ops/config.py` (pydantic-settings, `.env` à la racine, secrets en `SecretStr`), `ops/cli.py` (Typer, vide). Le conteneur `ansible` installe ops en mode éditable au démarrage (`ops --help` sert de healthcheck). `.env.example` à la racine contient les URL vues depuis le réseau du banc ; `demo/create-api-tokens.sh` crée `.env` depuis ce modèle et remplace les `changeme` (y compris le mot de passe Director).
-- OpenProject accepte le nom de service `openproject` (`OPENPROJECT_ADDITIONAL__HOST__NAMES`), sinon l'API répond 400 depuis le réseau du banc.
-
-**Étape 1 terminée.** L'accès API Passbolt pour `ops` (clé GPG d'un compte, go-passbolt-cli) relève du risque n° 2 et sera traité à l'étape 2.
-
-**Prochaine étape : étape 2 (connecteurs, `ops ping <outil>`, réponses aux 4 risques de la section 7).**
+**Reste à faire pour l'étape 2**
+- Passbolt (risque n° 2) : compte dédié à ops, clé GPG, go-passbolt-cli dans le conteneur `ansible`, `ops ping passbolt`.
+- Risque n° 1 : écriture de la fiche client (wiki OpenProject, sinon description du projet, sinon BookStack).
+- Risque n° 3 : création d'un host Director + déploiement.
+- Risque n° 4 : joindre le webhook ops depuis le conteneur Icinga.
