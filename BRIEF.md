@@ -190,6 +190,7 @@ Sert à interrompre puis reprendre le travail. Branche en cours : `feat/project_
   - n° 3, Director : `POST /director/host` (template puis host) → 201, `POST /director/config/deploy` → 200, host visible dans l'API Icinga 2 ;
   - n° 4, webhook : `icinga2` joint les autres conteneurs par leur nom → service `ops-webhook` à l'étape 5 (ADR 0010).
 - **Étape 2 terminée** : les 5 `ops ping` passent depuis le conteneur `ansible`.
+- Étape 3, partie 1 : `demo/seed.py` (idempotent, lancé dans le conteneur `ansible`, réutilise les connecteurs) : OpenProject (utilisateurs `cp.demo` et `admin.sys`, projet vide « Boulangerie Martin » / `boulangerie-martin` dont ils sont membres), NetBox (site `datacenter-demo`, type de cluster `proxmox`, cluster `cluster-demo`, champs personnalisés de VM `application` et `passbolt_link`), Director (templates `web`, `bdd`, `mutualise` avec `dummy`, ADR 0014, puis déploiement). Vérifié : 1re exécution crée tout, relance ne crée rien.
 
 **Décisions** : toutes tracées dans [`docs/adr/`](docs/adr/README.md), un fichier par décision (y compris les décisions remplacées). Organisation du travail : une même branche `feat/project_init` pour le banc, la mise en place des outils et l'étape 2.
 

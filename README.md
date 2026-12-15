@@ -48,6 +48,15 @@ demo/create-passbolt-account.sh    # crée et active le compte Passbolt d'ops (c
 
 Les deux scripts ne recréent pas un accès déjà renseigné et n'affichent jamais les secrets.
 
+### Données de démo
+
+Crée le projet client « Boulangerie Martin » (avec un chef de projet et un admin sys), le site et le cluster NetBox, et les templates de host Icinga. Rejouable sans doublon :
+
+```bash
+cd demo
+docker compose exec ansible python demo/seed.py
+```
+
 Vérifier tous les accès :
 
 ```bash
