@@ -31,3 +31,4 @@ Modèle : Statut, Contexte, Décision, Conséquences (quelques lignes chacun).
 | [0022](0022-hosting-mode-read-from-director-template.md) | Mode d'hébergement déduit du template Director | Acceptée |
 | [0023](0023-passbolt-archives-folder.md) | Secrets d'un client inactif rangés dans « Archives » | Acceptée |
 | [0024](0024-htaccess-playbook-contract.md) | Contrat du playbook htaccess (WF 2, cas 3) | Acceptée |
+| [0025](0025-test-functions-without-docstring.md) | Pas de docstring sur les fonctions de test | Acceptée |

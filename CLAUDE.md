@@ -8,6 +8,7 @@ Pour ce projet, **les règles de langue et de commentaires ci-dessous remplacent
 
 Le code est lu par des équipes françaises (devs, CP, admins sys) : il doit être **très bien commenté, en français**, même si les identifiants restent en anglais. Cela remplace la règle « presque aucun commentaire » du CLAUDE.md principal.
 - Une docstring en tête de chaque module, et une docstring par fonction, méthode et classe : rôle, paramètres importants, valeur de retour, effets de bord (appel API, écriture de fichier).
+- Exception : les fonctions de test (`test_…`) n'ont pas de docstring, leur nom explicite suffit. Les modules et fixtures de test gardent la leur.
 - Des commentaires dans le code pour expliquer le **pourquoi** et les étapes d'un traitement : choix techniques, particularités d'une API, idempotence, dry-run, gestion des secrets.
 - Mêmes règles pour Ansible (commentaires `#` dans les rôles et playbooks), le compose et les scripts shell.
 - Rester clair et utile : ne pas paraphraser une ligne évidente.
