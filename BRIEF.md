@@ -196,8 +196,10 @@ Sert à interrompre puis reprendre le travail. Branche en cours : `feat/project_
 - Une même branche `feat/project_init` pour le banc (« init ») et la mise en place des outils (« initial setup »), puis l'étape 2.
 - ops tourne dans le conteneur `ansible` et appelle les outils par leur nom de service (URL dans `.env`). OpenProject accepte ce nom grâce à `OPENPROJECT_ADDITIONAL__HOST__NAMES`, sinon l'API répond 400.
 
+**Réponses aux risques de la section 7 (tests faits à la main, objets de test supprimés ensuite)**
+- Risque n° 1, fiche client : l'API v3 d'OpenProject ne permet **pas** d'écrire une page wiki (`/api/v3/wiki_pages/{id}` : `GET` seulement, plus l'ajout de pièces jointes). Plan B validé : `PATCH /api/v3/projects/{id}` avec `{"description": {"raw": "<markdown>"}}` → 200, Markdown (tableaux, liens) rendu en HTML sur la page d'accueil du projet. **Choix : la fiche client est la description du projet OpenProject.** BookStack reste disponible si on veut une page séparée.
+- Risque n° 3, Director : `POST /director/host` (template avec `check_command` et `max_check_attempts`, puis host qui l'importe, avec `vars`) → 201, puis `POST /director/config/deploy` → 200. Le host apparaît dans l'API Icinga 2 avec ses attributs. Suppression : `DELETE /director/host?name=…`.
+- Risque n° 4, webhook : tous les conteneurs partagent le réseau compose ; `icinga2` (qui a `curl`) joint un service HTTP du conteneur `ansible` par son nom (`http://ansible:<port>`, testé → 200). **Choix : à l'étape 5, le webhook tournera dans un service compose dédié `ops-webhook` (même image que `ansible`), appelé par `curl http://ops-webhook:<port>/…` depuis la commande de notification.**
+
 **Reste à faire pour l'étape 2**
 - Passbolt (risque n° 2) : compte dédié à ops, clé GPG, go-passbolt-cli dans le conteneur `ansible`, `ops ping passbolt`.
-- Risque n° 1 : écriture de la fiche client (wiki OpenProject, sinon description du projet, sinon BookStack).
-- Risque n° 3 : création d'un host Director + déploiement.
-- Risque n° 4 : joindre le webhook ops depuis le conteneur Icinga.
