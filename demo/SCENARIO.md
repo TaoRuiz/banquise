@@ -23,7 +23,7 @@ Toutes les commandes se lancent depuis le dossier `demo/`.
 
 2. Créer le projet du client dans OpenProject, comme le fait le chef de
    projet (c'est le seul geste manuel du processus) :
-   - connecté en `admin`, **Projets → + Projet**, nom « Garage Lambert »
+   - connecté en `admin`, **Projets → + Ajouter → Projet**, nom « Garage Lambert »
      (identifiant `garage-lambert`), sans rien d'autre ;
    - dans le projet, **Membres → + Membre** : Alex Système (`admin.sys`),
      rôle « Membre ».

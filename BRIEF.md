@@ -249,6 +249,8 @@ Sert à interrompre puis reprendre le travail. Branche en cours : `feat/add_work
 
 - Nom de VM unique, tous clients confondus (ADR 0027) : `ops vm create` refuse un nom déjà pris par la VM d'un autre client (ou sans client) au lieu de répondre « rien à faire ». 38 tests unitaires. Vérifié sur le banc en dry-run : `vm-web-fd01` refusée pour `boulangerie-martin` (code 1), « rien à faire » pour `fromagerie-dupont`.
 
-**Prochaine étape : points ouverts de la relecture (libellés OpenProject du scénario, cases de la section 9), à décider.**
+- Libellés OpenProject de la préparation de `SCENARIO.md`, vérifiés dans le code et les traductions d'OpenProject 18 du banc (admin en français) : l'admin peut créer portefeuille, programme et projet, donc le bouton est **+ Ajouter → Projet** (corrigé) ; **Membres → + Membre** et le rôle « Membre » étaient justes.
+
+**Prochaine étape : point ouvert de la relecture (cases de la section 9), à décider.**
 
 **Décisions** : toutes tracées dans [`docs/adr/`](docs/adr/README.md), un fichier par décision (y compris les décisions remplacées). Organisation du travail : une même branche `feat/project_init` pour le banc, la mise en place des outils et les étapes 2 à 5.
