@@ -25,6 +25,7 @@ from ops.actions.write.mark_client_inactive import mark_client_inactive
 from ops.actions.write.set_client_vms_offline import set_client_vms_offline
 from ops.actions.write.store_secret import store_secret
 from ops.actions.write.update_client_sheet import update_client_sheet
+from ops.actions.write.update_task import update_task
 from ops.connectors import bookstack, icinga, netbox, openproject, passbolt
 
 app = typer.Typer(
@@ -193,6 +194,22 @@ def task_close(
 ) -> None:
     """Clôture une tâche existante : commentaire, temps passé, statut fermé."""
     run_action_and_report(lambda: close_task(project, task_id, comment, spent_hours, assignee, dry_run))
+
+
+@task_app.command("update")
+def task_update(
+    project: str = typer.Argument(help="Identifiant du projet OpenProject du client."),
+    task_id: int = typer.Argument(help="Numéro de la tâche à mettre à jour."),
+    comment: str = typer.Option(..., help="Compte rendu validé par le dev (Markdown, sans secret)."),
+    spent_hours: float | None = typer.Option(None, help="Temps passé en heures (ex. 1.5), avec --assignee."),
+    assignee: str | None = typer.Option(None, help="Login OpenProject de la personne qui a fait le travail."),
+    status: str | None = typer.Option(None, help="Nouveau statut, nom exact (ex. « En cours »)."),
+    dry_run: bool = typer.Option(False, "--dry-run", help=DRY_RUN_HELP),
+) -> None:
+    """Met à jour une tâche sans la clôturer : commentaire, temps passé, statut."""
+    run_action_and_report(
+        lambda: update_task(project, task_id, comment, spent_hours, assignee, status, dry_run)
+    )
 
 
 # --- Mise en inactivité d'un client (WF 4) : une commande par outil, toutes à

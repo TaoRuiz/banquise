@@ -34,3 +34,4 @@ Modèle : Statut, Contexte, Décision, Conséquences (quelques lignes chacun).
 | [0025](0025-test-functions-without-docstring.md) | Pas de docstring sur les fonctions de test | Acceptée |
 | [0026](0026-wf4-monitoring-disabled-first.md) | WF 4 : supervision désactivée avant l'arrêt de l'hébergement | Acceptée |
 | [0027](0027-vm-name-unique-across-clients.md) | Nom de VM unique, tous clients confondus | Acceptée |
+| [0028](0028-task-update-contract.md) | Contrat de `ops task update` (WF 2, cas 1 et 2) | Acceptée |

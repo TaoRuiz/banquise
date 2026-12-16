@@ -253,6 +253,8 @@ Sert à interrompre puis reprendre le travail. Branche en cours : `feat/add_work
 
 - Section 9 : les 8 critères cochés. Pour les 16 Go, le banc complet occupe ≈ 4 Gio (mesuré par `docker stats` sur une machine de 31 Go), mais il n'a pas été lancé sur une machine de 16 Go.
 
-**Prochaine étape : aucun point ouvert de la relecture. Reste possible : WF 2 cas 1 et 2, au choix.**
+- WF 2, cas 1 et 2, partie 1 : action `write/update_task.py` + `ops task update <projet> <n°> --comment [--spent-hours --assignee] [--status] [--dry-run]` (ADR 0028) ; lecture des commentaires d'une tâche dans le connecteur OpenProject. 45 tests unitaires. Vérifié sur la tâche 40 de `fromagerie-dupont` : dry-run, mise à jour réelle (commentaire, 0,25 h, « En cours »), relance « rien à faire », statut inconnu → erreur avec la liste des statuts.
+
+**Prochaine étape : WF 2, cas 1 et 2, partie 2 : `ops doc write` (BookStack).**
 
 **Décisions** : toutes tracées dans [`docs/adr/`](docs/adr/README.md), un fichier par décision (y compris les décisions remplacées). Organisation du travail : une même branche `feat/project_init` pour le banc, la mise en place des outils et les étapes 2 à 5.

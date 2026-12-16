@@ -113,6 +113,19 @@ def add_work_package_comment(client: httpx.Client, work_package_id: int, markdow
     ).raise_for_status()
 
 
+def list_work_package_comments(client: httpx.Client, work_package_id: int) -> list[str]:
+    """Textes (Markdown, sans espaces de bord) des commentaires d'une tâche.
+
+    L'activité mélange commentaires et changements d'attributs : ces
+    derniers ont un commentaire vide et sont écartés.
+    """
+    response = client.get(f"/api/v3/work_packages/{work_package_id}/activities")
+    response.raise_for_status()
+    activities = response.json()["_embedded"]["elements"]
+    comments = (activity.get("comment", {}).get("raw") or "" for activity in activities)
+    return [comment.strip() for comment in comments if comment.strip()]
+
+
 def build_work_package_link(work_package_id: int) -> str:
     """Lien public (navigateur) vers une tâche."""
     return f"{load_settings().openproject_public_url}/work_packages/{work_package_id}"
