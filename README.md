@@ -153,6 +153,23 @@ docker compose exec -w /workspace/ansible ansible ansible-playbook htaccess.yml 
 
 Le playbook génère le mot de passe, le range dans Passbolt, applique le htaccess (simulé, avec un rapport dans `reports/`), puis clôture la tâche : un commentaire avec le lien Passbolt, et 0,25 h de temps passé. Une tâche déjà clôturée n'est pas modifiée. Une tâche existante peut aussi se clôturer seule avec `ops task close`.
 
+### WF 2, cas 1 et 2 : un dev assisté de Claude Code
+
+Pas de playbook : une fois le travail validé par le dev, Claude Code (ou le dev) appelle deux commandes :
+
+```bash
+cd demo
+# Tâche : compte rendu, temps passé et statut (temps et statut optionnels)
+docker compose exec ansible ops task update fromagerie-dupont 40 \
+  --comment "Cause trouvée : service web arrêté, redémarré." \
+  --spent-hours 0.25 --assignee admin.sys --status "En cours"
+# Doc technique : page Markdown lue sur l'entrée standard (-T : pas de terminal)
+docker compose exec -T ansible ops doc write fromagerie-dupont "Formulaire de contact" < page.md
+```
+
+- `ops task update` ne clôture pas (c'est `ops task close`). Relancée avec le même commentaire, elle ne fait rien : le temps n'est jamais saisi deux fois (ADR 0028).
+- `ops doc write` range la page dans le livre BookStack du client, créé au besoin. Une page de même titre est mise à jour (BookStack garde les révisions) ; un contenu identique n'est pas réécrit. Le lien renvoyé peut être collé dans le commentaire de la tâche.
+
 Tests unitaires (connecteurs mockés) :
 
 ```bash
@@ -172,7 +189,6 @@ Ces points ne sont pas implémentés dans le POC :
   - un portail ;
   - la synchronisation LDAP/AD (les groupes OpenProject sont réservés à l'édition Enterprise) ;
   - Semaphore UI pour lancer les playbooks.
-- **WF 2, cas 1 et 2** : Claude Code qui renseigne la tâche, le temps et la documentation BookStack après validation du dev, via des commandes CLI dédiées. Seul le cas 3 (htaccess) est fait.
 - **Autres processus** :
   - arrivée et départ d'un collaborateur ;
   - mise en production ;

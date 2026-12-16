@@ -255,6 +255,9 @@ Sert à interrompre puis reprendre le travail. Branche en cours : `feat/add_work
 
 - WF 2, cas 1 et 2, partie 1 : action `write/update_task.py` + `ops task update <projet> <n°> --comment [--spent-hours --assignee] [--status] [--dry-run]` (ADR 0028) ; lecture des commentaires d'une tâche dans le connecteur OpenProject. 45 tests unitaires. Vérifié sur la tâche 40 de `fromagerie-dupont` : dry-run, mise à jour réelle (commentaire, 0,25 h, « En cours »), relance « rien à faire », statut inconnu → erreur avec la liste des statuts.
 
-**Prochaine étape : WF 2, cas 1 et 2, partie 2 : `ops doc write` (BookStack).**
+- WF 2, cas 1 et 2, partie 2 : action `write/write_doc_page.py` + `ops doc write <projet> <titre> [--dry-run]`, Markdown sur l'entrée standard (ADR 0029). Un livre BookStack par client (nom du projet), page retrouvée par son titre : créée, mise à jour (révision conservée) ou laissée telle quelle si identique. Nouvelle clé `BOOKSTACK_PUBLIC_URL` (liens `/link/<id>`). README : section WF 2 cas 1 et 2, retirée du hors périmètre. 49 tests unitaires. Vérifié sur `fromagerie-dupont` : dry-run, création (livre + page), relance « rien à faire », modification (2 révisions), projet inconnu → code 1, contenu vide → code 2.
+- **WF 2, cas 1 et 2 terminés.**
+
+**Prochaine étape : aucune prévue, à décider.**
 
 **Décisions** : toutes tracées dans [`docs/adr/`](docs/adr/README.md), un fichier par décision (y compris les décisions remplacées). Organisation du travail : une même branche `feat/project_init` pour le banc, la mise en place des outils et les étapes 2 à 5.
