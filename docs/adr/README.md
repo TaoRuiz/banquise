@@ -33,3 +33,4 @@ Modèle : Statut, Contexte, Décision, Conséquences (quelques lignes chacun).
 | [0024](0024-htaccess-playbook-contract.md) | Contrat du playbook htaccess (WF 2, cas 3) | Acceptée |
 | [0025](0025-test-functions-without-docstring.md) | Pas de docstring sur les fonctions de test | Acceptée |
 | [0026](0026-wf4-monitoring-disabled-first.md) | WF 4 : supervision désactivée avant l'arrêt de l'hébergement | Acceptée |
+| [0027](0027-vm-name-unique-across-clients.md) | Nom de VM unique, tous clients confondus | Acceptée |

@@ -172,7 +172,7 @@ Ne pas implémenter, mais lister dans le README :
 
 ## 11. État d'avancement (à mettre à jour avant chaque commit)
 
-Sert à interrompre puis reprendre le travail. Branche en cours : `feat/project_init`.
+Sert à interrompre puis reprendre le travail. Branche en cours : `feat/add_workflows` (`feat/project_init` fusionnée dans `main`).
 
 **Fait**
 - `CLAUDE.md` : langue (code en anglais, commentaires et docs en français), commentaires détaillés.
@@ -247,6 +247,8 @@ Sert à interrompre puis reprendre le travail. Branche en cours : `feat/project_
 
 - WF 4 : supervision Icinga désactivée **avant** l'arrêt de l'hébergement, pour qu'aucune tâche de panne ne s'ouvre entre les deux (ADR 0026, écart avec l'ordre du brief). Playbook et README mis à jour. Vérifié par `--check` sur `fromagerie-dupont` : `ops host disable` passe en premier, rien n'est écrit.
 
-**Prochaine étape : points ouverts de la relecture (nom de VM unique par client, libellés OpenProject du scénario, cases de la section 9), à décider.**
+- Nom de VM unique, tous clients confondus (ADR 0027) : `ops vm create` refuse un nom déjà pris par la VM d'un autre client (ou sans client) au lieu de répondre « rien à faire ». 38 tests unitaires. Vérifié sur le banc en dry-run : `vm-web-fd01` refusée pour `boulangerie-martin` (code 1), « rien à faire » pour `fromagerie-dupont`.
+
+**Prochaine étape : points ouverts de la relecture (libellés OpenProject du scénario, cases de la section 9), à décider.**
 
 **Décisions** : toutes tracées dans [`docs/adr/`](docs/adr/README.md), un fichier par décision (y compris les décisions remplacées). Organisation du travail : une même branche `feat/project_init` pour le banc, la mise en place des outils et les étapes 2 à 5.
