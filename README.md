@@ -132,9 +132,9 @@ docker compose exec -w /workspace/ansible ansible ansible-playbook deactivate_cl
 ```
 
 Dans l'ordre :
-1. arrêt de l'hébergement simulé, avec un rapport dans `reports/` ;
-2. VM en offline dans NetBox ;
-3. supervision désactivée dans Icinga, pour que le WF 3 n'ouvre pas de tâche de panne ;
+1. supervision désactivée dans Icinga, avant tout arrêt, pour que le WF 3 n'ouvre pas de tâche de panne ;
+2. arrêt de l'hébergement simulé, avec un rapport dans `reports/` ;
+3. VM en offline dans NetBox ;
 4. dossier Passbolt rangé dans « Archives » ;
 5. fiche client « Client inactif depuis le … » ;
 6. tâche clôturée avec le temps, puis projet OpenProject archivé en dernier.

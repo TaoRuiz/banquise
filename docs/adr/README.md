@@ -32,3 +32,4 @@ Modèle : Statut, Contexte, Décision, Conséquences (quelques lignes chacun).
 | [0023](0023-passbolt-archives-folder.md) | Secrets d'un client inactif rangés dans « Archives » | Acceptée |
 | [0024](0024-htaccess-playbook-contract.md) | Contrat du playbook htaccess (WF 2, cas 3) | Acceptée |
 | [0025](0025-test-functions-without-docstring.md) | Pas de docstring sur les fonctions de test | Acceptée |
+| [0026](0026-wf4-monitoring-disabled-first.md) | WF 4 : supervision désactivée avant l'arrêt de l'hébergement | Acceptée |

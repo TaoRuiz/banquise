@@ -245,6 +245,8 @@ Sert à interrompre puis reprendre le travail. Branche en cours : `feat/project_
 
 - Décision : pas de docstring sur les fonctions de test, leur nom suffit (ADR 0025, exception ajoutée au `CLAUDE.md`).
 
-**Prochaine étape : points ouverts de la relecture (ordre du WF 4, nom de VM unique par client, libellés OpenProject du scénario, cases de la section 9), à décider.**
+- WF 4 : supervision Icinga désactivée **avant** l'arrêt de l'hébergement, pour qu'aucune tâche de panne ne s'ouvre entre les deux (ADR 0026, écart avec l'ordre du brief). Playbook et README mis à jour. Vérifié par `--check` sur `fromagerie-dupont` : `ops host disable` passe en premier, rien n'est écrit.
+
+**Prochaine étape : points ouverts de la relecture (nom de VM unique par client, libellés OpenProject du scénario, cases de la section 9), à décider.**
 
 **Décisions** : toutes tracées dans [`docs/adr/`](docs/adr/README.md), un fichier par décision (y compris les décisions remplacées). Organisation du travail : une même branche `feat/project_init` pour le banc, la mise en place des outils et les étapes 2 à 5.
