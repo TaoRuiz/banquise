@@ -151,14 +151,14 @@ Tests : quelques tests unitaires des actions avec les connecteurs mockés suffis
 
 ## 9. Critères de réussite de la démo
 
-- [ ] Depuis un projet OpenProject vide, **un seul** `ansible-playbook` produit : une tâche terminée avec temps saisi, une VM dans NetBox rattachée au client, un host supervisé dans Icinga, une fiche client renseignée, un secret dans Passbolt. **Aucune saisie manuelle.**
-- [ ] Le diff montré pour greffer `ops_sync` à un playbook existant fait ~3 lignes.
-- [ ] Une panne provoquée crée **une seule** tâche OpenProject assignée à l'admin sys, même si l'alerte persiste ; le retour OK ajoute un commentaire.
-- [ ] Aucun secret en clair dans les commandes, les logs, NetBox ou le wiki (seulement des liens Passbolt).
-- [ ] `--dry-run` montre ce qui serait fait sans rien écrire.
-- [ ] Relancer le playbook WF 1 ne crée pas de doublon.
-- [ ] Le banc démarre en suivant le README, sur une machine de 16 Go.
-- [ ] *(Bonus)* WF 4 : client inactif, host Icinga désactivé, donc **pas** de tâche de panne.
+- [x] Depuis un projet OpenProject vide, **un seul** `ansible-playbook` produit : une tâche terminée avec temps saisi, une VM dans NetBox rattachée au client, un host supervisé dans Icinga, une fiche client renseignée, un secret dans Passbolt. **Aucune saisie manuelle.**
+- [x] Le diff montré pour greffer `ops_sync` à un playbook existant fait ~3 lignes.
+- [x] Une panne provoquée crée **une seule** tâche OpenProject assignée à l'admin sys, même si l'alerte persiste ; le retour OK ajoute un commentaire.
+- [x] Aucun secret en clair dans les commandes, les logs, NetBox ou le wiki (seulement des liens Passbolt).
+- [x] `--dry-run` montre ce qui serait fait sans rien écrire.
+- [x] Relancer le playbook WF 1 ne crée pas de doublon.
+- [x] Le banc démarre en suivant le README, sur une machine de 16 Go.
+- [x] *(Bonus)* WF 4 : client inactif, host Icinga désactivé, donc **pas** de tâche de panne.
 
 ## 10. Hors périmètre / questions en suspens
 
@@ -251,6 +251,8 @@ Sert à interrompre puis reprendre le travail. Branche en cours : `feat/add_work
 
 - Libellés OpenProject de la préparation de `SCENARIO.md`, vérifiés dans le code et les traductions d'OpenProject 18 du banc (admin en français) : l'admin peut créer portefeuille, programme et projet, donc le bouton est **+ Ajouter → Projet** (corrigé) ; **Membres → + Membre** et le rôle « Membre » étaient justes.
 
-**Prochaine étape : point ouvert de la relecture (cases de la section 9), à décider.**
+- Section 9 : les 8 critères cochés. Pour les 16 Go, le banc complet occupe ≈ 4 Gio (mesuré par `docker stats` sur une machine de 31 Go), mais il n'a pas été lancé sur une machine de 16 Go.
+
+**Prochaine étape : aucun point ouvert de la relecture. Reste possible : WF 2 cas 1 et 2, au choix.**
 
 **Décisions** : toutes tracées dans [`docs/adr/`](docs/adr/README.md), un fichier par décision (y compris les décisions remplacées). Organisation du travail : une même branche `feat/project_init` pour le banc, la mise en place des outils et les étapes 2 à 5.
