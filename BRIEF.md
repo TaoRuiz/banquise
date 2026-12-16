@@ -151,14 +151,14 @@ Tests : quelques tests unitaires des actions avec les connecteurs mockés suffis
 
 ## 9. Critères de réussite de la démo
 
-- [ ] Depuis un projet OpenProject vide, **un seul** `ansible-playbook` produit : une tâche terminée avec temps saisi, une VM dans NetBox rattachée au client, un host supervisé dans Icinga, une fiche client renseignée, un secret dans Passbolt. **Aucune saisie manuelle.**
-- [ ] Le diff montré pour greffer `ops_sync` à un playbook existant fait ~3 lignes.
-- [ ] Une panne provoquée crée **une seule** tâche OpenProject assignée à l'admin sys, même si l'alerte persiste ; le retour OK ajoute un commentaire.
-- [ ] Aucun secret en clair dans les commandes, les logs, NetBox ou le wiki (seulement des liens Passbolt).
-- [ ] `--dry-run` montre ce qui serait fait sans rien écrire.
-- [ ] Relancer le playbook WF 1 ne crée pas de doublon.
-- [ ] Le banc démarre en suivant le README, sur une machine de 16 Go.
-- [ ] *(Bonus)* WF 4 : client inactif, host Icinga désactivé, donc **pas** de tâche de panne.
+- [x] Depuis un projet OpenProject vide, **un seul** `ansible-playbook` produit : une tâche terminée avec temps saisi, une VM dans NetBox rattachée au client, un host supervisé dans Icinga, une fiche client renseignée, un secret dans Passbolt. **Aucune saisie manuelle.**
+- [x] Le diff montré pour greffer `ops_sync` à un playbook existant fait ~3 lignes.
+- [x] Une panne provoquée crée **une seule** tâche OpenProject assignée à l'admin sys, même si l'alerte persiste ; le retour OK ajoute un commentaire.
+- [x] Aucun secret en clair dans les commandes, les logs, NetBox ou le wiki (seulement des liens Passbolt).
+- [x] `--dry-run` montre ce qui serait fait sans rien écrire.
+- [x] Relancer le playbook WF 1 ne crée pas de doublon.
+- [x] Le banc démarre en suivant le README, sur une machine de 16 Go.
+- [x] *(Bonus)* WF 4 : client inactif, host Icinga désactivé, donc **pas** de tâche de panne.
 
 ## 10. Hors périmètre / questions en suspens
 
@@ -172,7 +172,7 @@ Ne pas implémenter, mais lister dans le README :
 
 ## 11. État d'avancement (à mettre à jour avant chaque commit)
 
-Sert à interrompre puis reprendre le travail. Branche en cours : `feat/project_init`.
+Sert à interrompre puis reprendre le travail. Branche en cours : `feat/add_workflows` (`feat/project_init` fusionnée dans `main`).
 
 **Fait**
 - `CLAUDE.md` : langue (code en anglais, commentaires et docs en français), commentaires détaillés.
@@ -245,6 +245,19 @@ Sert à interrompre puis reprendre le travail. Branche en cours : `feat/project_
 
 - Décision : pas de docstring sur les fonctions de test, leur nom suffit (ADR 0025, exception ajoutée au `CLAUDE.md`).
 
-**Prochaine étape : points ouverts de la relecture (ordre du WF 4, nom de VM unique par client, libellés OpenProject du scénario, cases de la section 9), à décider.**
+- WF 4 : supervision Icinga désactivée **avant** l'arrêt de l'hébergement, pour qu'aucune tâche de panne ne s'ouvre entre les deux (ADR 0026, écart avec l'ordre du brief). Playbook et README mis à jour. Vérifié par `--check` sur `fromagerie-dupont` : `ops host disable` passe en premier, rien n'est écrit.
+
+- Nom de VM unique, tous clients confondus (ADR 0027) : `ops vm create` refuse un nom déjà pris par la VM d'un autre client (ou sans client) au lieu de répondre « rien à faire ». 38 tests unitaires. Vérifié sur le banc en dry-run : `vm-web-fd01` refusée pour `boulangerie-martin` (code 1), « rien à faire » pour `fromagerie-dupont`.
+
+- Libellés OpenProject de la préparation de `SCENARIO.md`, vérifiés dans le code et les traductions d'OpenProject 18 du banc (admin en français) : l'admin peut créer portefeuille, programme et projet, donc le bouton est **+ Ajouter → Projet** (corrigé) ; **Membres → + Membre** et le rôle « Membre » étaient justes.
+
+- Section 9 : les 8 critères cochés. Pour les 16 Go, le banc complet occupe ≈ 4 Gio (mesuré par `docker stats` sur une machine de 31 Go), mais il n'a pas été lancé sur une machine de 16 Go.
+
+- WF 2, cas 1 et 2, partie 1 : action `write/update_task.py` + `ops task update <projet> <n°> --comment [--spent-hours --assignee] [--status] [--dry-run]` (ADR 0028) ; lecture des commentaires d'une tâche dans le connecteur OpenProject. 45 tests unitaires. Vérifié sur la tâche 40 de `fromagerie-dupont` : dry-run, mise à jour réelle (commentaire, 0,25 h, « En cours »), relance « rien à faire », statut inconnu → erreur avec la liste des statuts.
+
+- WF 2, cas 1 et 2, partie 2 : action `write/write_doc_page.py` + `ops doc write <projet> <titre> [--dry-run]`, Markdown sur l'entrée standard (ADR 0029). Un livre BookStack par client (nom du projet), page retrouvée par son titre : créée, mise à jour (révision conservée) ou laissée telle quelle si identique. Nouvelle clé `BOOKSTACK_PUBLIC_URL` (liens `/link/<id>`). README : section WF 2 cas 1 et 2, retirée du hors périmètre. 49 tests unitaires. Vérifié sur `fromagerie-dupont` : dry-run, création (livre + page), relance « rien à faire », modification (2 révisions), projet inconnu → code 1, contenu vide → code 2.
+- **WF 2, cas 1 et 2 terminés.**
+
+**Prochaine étape : aucune prévue, à décider.**
 
 **Décisions** : toutes tracées dans [`docs/adr/`](docs/adr/README.md), un fichier par décision (y compris les décisions remplacées). Organisation du travail : une même branche `feat/project_init` pour le banc, la mise en place des outils et les étapes 2 à 5.

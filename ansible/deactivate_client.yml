@@ -1,11 +1,12 @@
 # WF 4 : mise en inactivité d'un client.
 #
 # Rien n'est supprimé : on éteint, on passe offline, on désactive, on range,
-# on archive. Ordre imposé :
-#   1. infra (simulée) : snapshot + extinction des VM dédiées, coupure du
+# on archive. Ordre imposé (ADR 0026) :
+#   1. Icinga : hosts désactivés AVANT l'arrêt de l'hébergement, sinon Icinga
+#      verrait la VM tomber et le WF 3 ouvrirait une tâche de panne ;
+#   2. infra (simulée) : snapshot + extinction des VM dédiées, coupure du
 #      seul vhost du client en mutualisé ;
-#   2. NetBox : VM en offline ;
-#   3. Icinga : hosts désactivés (sinon le WF 3 ouvrirait une tâche de panne) ;
+#   3. NetBox : VM en offline ;
 #   4. Passbolt : dossier du client rangé dans « Archives » ;
 #   5. fiche client : « Client inactif depuis le … » ;
 #   6. tâche clôturée avec le temps, puis projet OpenProject archivé en dernier
@@ -49,7 +50,18 @@
       ansible.builtin.set_fact:
         active_servers: "{{ client_servers_result.stdout | from_json | rejectattr('status', 'equalto', 'offline') | list }}"
 
-    # --- 1. Infra (simulée) -------------------------------------------------
+    # --- 1. Icinga : supervision coupée avant tout arrêt ---------------------
+    # Idempotent ; en --check, ops tourne quand même (check_mode: false),
+    # avec --dry-run.
+
+    - name: Désactiver la supervision du client dans Icinga
+      ansible.builtin.command:
+        argv: "{{ ['ops', 'host', 'disable', project] + dry_run_flag }}"
+      check_mode: false
+      register: monitoring_disable_result
+      changed_when: "'rien à faire' not in monitoring_disable_result.stdout and 'Dry-run' not in monitoring_disable_result.stdout"
+
+    # --- 2. Infra (simulée) -------------------------------------------------
 
     - name: Lire le propriétaire du repo
       ansible.builtin.stat:
@@ -95,7 +107,7 @@
       loop_control:
         label: "{{ item.name }}"
 
-    # --- 2 à 6. Report dans les outils (ops) --------------------------------
+    # --- 3 à 6. Report dans les outils (ops) --------------------------------
     # Une commande par étape, dans l'ordre. Chacune est idempotente ; en
     # --check, ops tourne quand même (check_mode: false), avec --dry-run.
 
@@ -103,10 +115,8 @@
       ansible.builtin.command:
         argv: "{{ item.argv + dry_run_flag }}"
       loop:
-        - step: "2. NetBox : VM en offline"
+        - step: "3. NetBox : VM en offline"
           argv: [ops, vm, offline, "{{ project }}"]
-        - step: "3. Icinga : supervision désactivée"
-          argv: [ops, host, disable, "{{ project }}"]
         - step: "4. Passbolt : secrets archivés"
           argv: [ops, secret, archive, "{{ project }}"]
         - step: "5. NetBox : client marqué inactif"
@@ -123,8 +133,9 @@
             - --summary
             - |
               Intervention automatisée (playbook « {{ ansible_play_name }} ») :
+              - supervision désactivée dans Icinga
               - hébergement arrêté (simulé) : {{ active_servers | map(attribute='name') | join(', ') or 'déjà fait' }}
-              - VM en offline dans NetBox, supervision désactivée dans Icinga
+              - VM en offline dans NetBox
               - secrets rangés dans le dossier Passbolt « Archives »
               - fiche client : client inactif
               - projet OpenProject archivé ensuite
@@ -142,4 +153,4 @@
 
     - name: Afficher le compte rendu d'ops
       ansible.builtin.debug:
-        msg: "{{ ops_results.results | map(attribute='stdout_lines') | flatten }}"
+        msg: "{{ monitoring_disable_result.stdout_lines + (ops_results.results | map(attribute='stdout_lines') | flatten) }}"

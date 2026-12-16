@@ -21,9 +21,11 @@ def create_vm(project_identifier: str, vm_name: str, application: str, dry_run: 
       personnalisés : l'application hébergée et le lien vers le dossier
       Passbolt du client (jamais un secret).
 
-    Idempotent : une VM du même nom n'est ni recréée ni modifiée.
+    Idempotent : une VM du même nom, déjà rattachée à ce client, n'est ni
+    recréée ni modifiée.
     Effet de bord (hors dry-run) : écritures dans NetBox.
-    Lève `ActionError` si le cluster configuré n'existe pas.
+    Lève `ActionError` si le nom de VM est déjà pris par un autre client, ou
+    si le cluster configuré n'existe pas.
     """
     project = find_project(project_identifier)
     secrets_link = find_client_secrets_link(project["name"])
@@ -31,6 +33,14 @@ def create_vm(project_identifier: str, vm_name: str, application: str, dry_run: 
     with netbox.build_client() as client:
         existing_vm = netbox.find_first_object(client, VIRTUAL_MACHINES_ENDPOINT, {"name": vm_name})
         if existing_vm is not None:
+            # Le nom de VM sert aussi de nom de host Icinga : il doit être
+            # unique. Une VM homonyme chez un autre client n'est pas un
+            # « rien à faire » mais une erreur de saisie à signaler.
+            if not is_vm_of_client(existing_vm, project_identifier):
+                raise ActionError(
+                    f"Le nom « {vm_name} » est déjà pris dans NetBox par une VM d'un autre client "
+                    f"({describe_vm_owner(existing_vm)}) : choisir un autre nom."
+                )
             return (
                 f"VM « {vm_name} » déjà présente dans NetBox : rien à faire. "
                 f"{netbox.build_public_link(f'/virtualization/virtual-machines/{existing_vm["id"]}/')}"
@@ -74,3 +84,18 @@ def create_vm(project_identifier: str, vm_name: str, application: str, dry_run: 
             f"VM « {vm_name} » créée dans NetBox pour « {project['name']} ». "
             f"{netbox.build_public_link(f'/virtualization/virtual-machines/{created_vm["id"]}/')}"
         )
+
+
+def is_vm_of_client(netbox_vm: dict, project_identifier: str) -> bool:
+    """Indique si la VM NetBox est rattachée au client (tenant de même slug).
+
+    Une VM sans tenant n'appartient à aucun client, donc pas à celui-ci.
+    """
+    tenant = netbox_vm.get("tenant")
+    return tenant is not None and tenant["slug"] == project_identifier
+
+
+def describe_vm_owner(netbox_vm: dict) -> str:
+    """Renvoie le nom du client propriétaire de la VM, pour un message d'erreur."""
+    tenant = netbox_vm.get("tenant")
+    return f"client « {tenant['name']} »" if tenant is not None else "aucun client"

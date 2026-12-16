@@ -25,6 +25,8 @@ from ops.actions.write.mark_client_inactive import mark_client_inactive
 from ops.actions.write.set_client_vms_offline import set_client_vms_offline
 from ops.actions.write.store_secret import store_secret
 from ops.actions.write.update_client_sheet import update_client_sheet
+from ops.actions.write.update_task import update_task
+from ops.actions.write.write_doc_page import write_doc_page
 from ops.connectors import bookstack, icinga, netbox, openproject, passbolt
 
 app = typer.Typer(
@@ -43,6 +45,8 @@ task_app = typer.Typer(help="Tâches et temps passé dans OpenProject.", no_args
 app.add_typer(task_app, name="task")
 client_app = typer.Typer(help="Cycle de vie du client (inactivité, archivage).", no_args_is_help=True)
 app.add_typer(client_app, name="client")
+doc_app = typer.Typer(help="Documentation technique des clients dans BookStack.", no_args_is_help=True)
+app.add_typer(doc_app, name="doc")
 
 DRY_RUN_HELP = "Affiche les écritures prévues sans rien écrire."
 
@@ -79,6 +83,22 @@ def read_password_from_stdin() -> str:
         typer.echo("Erreur : mot de passe vide sur l'entrée standard.", err=True)
         raise typer.Exit(code=2)
     return password
+
+
+def read_markdown_from_stdin() -> str:
+    """Lit le contenu d'une page de doc (Markdown) sur l'entrée standard.
+
+    Une page est longue et pleine de guillemets : la passer en argument
+    serait fragile. Sort en code 2 si rien n'est fourni.
+    """
+    if sys.stdin.isatty():
+        typer.echo("Erreur : le contenu de la page se lit sur l'entrée standard (ex. < page.md).", err=True)
+        raise typer.Exit(code=2)
+    markdown = sys.stdin.read()
+    if not markdown.strip():
+        typer.echo("Erreur : contenu de page vide sur l'entrée standard.", err=True)
+        raise typer.Exit(code=2)
+    return markdown
 
 
 class Tool(StrEnum):
@@ -193,6 +213,34 @@ def task_close(
 ) -> None:
     """Clôture une tâche existante : commentaire, temps passé, statut fermé."""
     run_action_and_report(lambda: close_task(project, task_id, comment, spent_hours, assignee, dry_run))
+
+
+@task_app.command("update")
+def task_update(
+    project: str = typer.Argument(help="Identifiant du projet OpenProject du client."),
+    task_id: int = typer.Argument(help="Numéro de la tâche à mettre à jour."),
+    comment: str = typer.Option(..., help="Compte rendu validé par le dev (Markdown, sans secret)."),
+    spent_hours: float | None = typer.Option(None, help="Temps passé en heures (ex. 1.5), avec --assignee."),
+    assignee: str | None = typer.Option(None, help="Login OpenProject de la personne qui a fait le travail."),
+    status: str | None = typer.Option(None, help="Nouveau statut, nom exact (ex. « En cours »)."),
+    dry_run: bool = typer.Option(False, "--dry-run", help=DRY_RUN_HELP),
+) -> None:
+    """Met à jour une tâche sans la clôturer : commentaire, temps passé, statut."""
+    run_action_and_report(
+        lambda: update_task(project, task_id, comment, spent_hours, assignee, status, dry_run)
+    )
+
+
+@doc_app.command("write")
+def doc_write(
+    project: str = typer.Argument(help="Identifiant du projet OpenProject du client."),
+    title: str = typer.Argument(help="Titre exact de la page (sert aussi à la retrouver)."),
+    dry_run: bool = typer.Option(False, "--dry-run", help=DRY_RUN_HELP),
+) -> None:
+    """Crée ou met à jour une page du livre BookStack du client ; contenu Markdown sur l'entrée standard."""
+    # Lu même en dry-run : il faut le contenu pour savoir si la page change.
+    markdown = read_markdown_from_stdin()
+    run_action_and_report(lambda: write_doc_page(project, title, markdown, dry_run))
 
 
 # --- Mise en inactivité d'un client (WF 4) : une commande par outil, toutes à

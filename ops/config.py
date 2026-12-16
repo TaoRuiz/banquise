@@ -38,6 +38,9 @@ class Settings(BaseSettings):
     netbox_cluster: str
 
     bookstack_url: str
+    # URL publique (navigateur), pour les liens vers les pages de doc : l'API
+    # ne renvoie pas l'URL des pages.
+    bookstack_public_url: str
     bookstack_api_token: SecretStr
 
     # Compte Passbolt d'ops : identifiant (exigé par la connexion JWT), clé
