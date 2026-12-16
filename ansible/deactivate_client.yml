@@ -1,0 +1,145 @@
+# WF 4 : mise en inactivité d'un client.
+#
+# Rien n'est supprimé : on éteint, on passe offline, on désactive, on range,
+# on archive. Ordre imposé :
+#   1. infra (simulée) : snapshot + extinction des VM dédiées, coupure du
+#      seul vhost du client en mutualisé ;
+#   2. NetBox : VM en offline ;
+#   3. Icinga : hosts désactivés (sinon le WF 3 ouvrirait une tâche de panne) ;
+#   4. Passbolt : dossier du client rangé dans « Archives » ;
+#   5. fiche client : « Client inactif depuis le … » ;
+#   6. tâche clôturée avec le temps, puis projet OpenProject archivé en dernier
+#      (un projet archivé n'accepte plus de modification).
+#
+# Utilisation (conteneur ansible, dossier /workspace/ansible) :
+#   ansible-playbook deactivate_client.yml -e project=fromagerie-dupont
+# Ajouter --check pour tout simuler : rien n'est écrit, ops affiche ce qu'il
+# ferait (dry-run).
+
+- name: Mettre un client en inactivité
+  hosts: localhost
+  connection: local
+  gather_facts: false
+
+  vars:
+    reports_dir: "{{ playbook_dir }}/../reports"
+    # En --check, chaque commande ops est lancée avec --dry-run.
+    dry_run_flag: "{{ ['--dry-run'] if ansible_check_mode else [] }}"
+    assignee: admin.sys
+    spent_hours: 0.25
+
+  tasks:
+    - name: Vérifier les paramètres du playbook
+      ansible.builtin.assert:
+        that:
+          - project is defined
+        fail_msg: "Paramètre attendu : -e project=<identifiant OpenProject>"
+
+    # Lecture seule : s'exécute aussi en --check.
+    - name: Lire les serveurs du client
+      ansible.builtin.command:
+        argv: [ops, vm, list, "{{ project }}"]
+      check_mode: false
+      changed_when: false
+      register: client_servers_result
+
+    # Les VM déjà offline ont déjà été éteintes : relancer le playbook ne
+    # refait pas les actions d'infra.
+    - name: Retenir les serveurs encore actifs
+      ansible.builtin.set_fact:
+        active_servers: "{{ client_servers_result.stdout | from_json | rejectattr('status', 'equalto', 'offline') | list }}"
+
+    # --- 1. Infra (simulée) -------------------------------------------------
+
+    - name: Lire le propriétaire du repo
+      ansible.builtin.stat:
+        path: "{{ playbook_dir }}/.."
+      register: repository
+
+    - name: Créer le dossier des rapports
+      ansible.builtin.file:
+        path: "{{ reports_dir }}"
+        state: directory
+        owner: "{{ repository.stat.uid }}"
+        group: "{{ repository.stat.gid }}"
+        mode: "0755"
+
+    - name: Arrêter l'hébergement du client (simulé)
+      ansible.builtin.debug:
+        msg: >-
+          {{ '[simulé] vhost ' ~ item.application ~ ' coupé sur ' ~ item.name ~ ' (mutualisé : la VM reste allumée)'
+             if item.hosting_mode == 'shared'
+             else '[simulé] snapshot de ' ~ item.name ~ ' pris, puis VM éteinte' }}
+      loop: "{{ active_servers }}"
+      loop_control:
+        label: "{{ item.name }}"
+
+    - name: Écrire le rapport d'arrêt de l'hébergement
+      ansible.builtin.copy:
+        dest: "{{ reports_dir }}/{{ now(fmt='%Y-%m-%d') }}_deactivate_{{ item.name }}.txt"
+        owner: "{{ repository.stat.uid }}"
+        group: "{{ repository.stat.gid }}"
+        mode: "0644"
+        content: |
+          Action simulée : mise en inactivité
+          Date        : {{ now(fmt='%Y-%m-%d %H:%M:%S') }}
+          Client      : {{ project }}
+          VM          : {{ item.name }} ({{ item.hosting_mode }})
+          Application : {{ item.application }}
+          {% if item.hosting_mode == 'shared' %}
+          Action      : vhost du client coupé, VM mutualisée laissée allumée
+          {% else %}
+          Action      : snapshot pris, puis VM éteinte
+          {% endif %}
+      loop: "{{ active_servers }}"
+      loop_control:
+        label: "{{ item.name }}"
+
+    # --- 2 à 6. Report dans les outils (ops) --------------------------------
+    # Une commande par étape, dans l'ordre. Chacune est idempotente ; en
+    # --check, ops tourne quand même (check_mode: false), avec --dry-run.
+
+    - name: Reporter la mise en inactivité dans les outils
+      ansible.builtin.command:
+        argv: "{{ item.argv + dry_run_flag }}"
+      loop:
+        - step: "2. NetBox : VM en offline"
+          argv: [ops, vm, offline, "{{ project }}"]
+        - step: "3. Icinga : supervision désactivée"
+          argv: [ops, host, disable, "{{ project }}"]
+        - step: "4. Passbolt : secrets archivés"
+          argv: [ops, secret, archive, "{{ project }}"]
+        - step: "5. NetBox : client marqué inactif"
+          argv: [ops, client, mark-inactive, "{{ project }}"]
+        - step: "5. Fiche client mise à jour"
+          argv: [ops, client-sheet, update, "{{ project }}"]
+        - step: "6. Tâche clôturée avec le temps passé"
+          argv:
+            - ops
+            - task
+            - create
+            - "{{ project }}"
+            - Mise en inactivité du client
+            - --summary
+            - |
+              Intervention automatisée (playbook « {{ ansible_play_name }} ») :
+              - hébergement arrêté (simulé) : {{ active_servers | map(attribute='name') | join(', ') or 'déjà fait' }}
+              - VM en offline dans NetBox, supervision désactivée dans Icinga
+              - secrets rangés dans le dossier Passbolt « Archives »
+              - fiche client : client inactif
+              - projet OpenProject archivé ensuite
+            - --spent-hours
+            - "{{ spent_hours | string }}"
+            - --assignee
+            - "{{ assignee }}"
+        - step: "6. Projet OpenProject archivé (en dernier)"
+          argv: [ops, client, archive, "{{ project }}"]
+      loop_control:
+        label: "{{ item.step }}"
+      check_mode: false
+      register: ops_results
+      changed_when: "'rien à faire' not in ops_results.stdout and 'Dry-run' not in ops_results.stdout"
+
+    - name: Afficher le compte rendu d'ops
+      ansible.builtin.debug:
+        msg: "{{ ops_results.results | map(attribute='stdout_lines') | flatten }}"

@@ -1,0 +1,92 @@
+# WF 1 : mise en service d'un nouveau client.
+#
+# Préalable : le chef de projet a créé le projet OpenProject du client.
+# Infra simulée (POC) : aucune vraie VM, chaque action d'infra affiche un
+# message et écrit un rapport dans reports/. En fin de playbook, le rôle
+# ops_sync reporte l'intervention dans tous les outils.
+#
+# Utilisation (conteneur ansible, dossier /workspace/ansible) :
+#   ansible-playbook new_client.yml -e project=boulangerie-martin -e vm_name=vm-web-01 \
+#     -e vm_type=web -e hosting_mode=dedicated -e application=https://boulangerie-martin.fr
+# Ajouter --check pour tout simuler : rien n'est créé, ops affiche ce qu'il
+# écrirait (dry-run).
+
+- name: Mettre en service un nouveau client
+  hosts: localhost
+  connection: local
+  gather_facts: false
+
+  vars:
+    reports_dir: "{{ playbook_dir }}/../reports"
+
+  tasks:
+    - name: Vérifier les paramètres du playbook
+      ansible.builtin.assert:
+        that:
+          - project is defined
+          - vm_name is defined
+          - application is defined
+          - vm_type in ['web', 'bdd']
+          - hosting_mode in ['dedicated', 'shared']
+        fail_msg: >-
+          Paramètres attendus : -e project=<identifiant OpenProject> -e vm_name=<nom>
+          -e vm_type=web|bdd -e hosting_mode=dedicated|shared -e application=<URL>
+
+    # Simulé : l'adresse est dérivée du nom de la VM, donc stable d'une
+    # exécution à l'autre (rejouer le playbook donne la même adresse).
+    - name: Attribuer une adresse IP à la VM (simulé)
+      ansible.builtin.set_fact:
+        vm_address: "10.0.10.{{ 244 | random(start=10, seed=vm_name) }}"
+
+    - name: Générer le mot de passe root de la VM
+      ansible.builtin.set_fact:
+        vm_root_password: "{{ lookup('ansible.builtin.password', '/dev/null', length=24, chars=['ascii_letters', 'digits']) }}"
+      no_log: true
+
+    # Le conteneur tourne en root : les rapports sont rendus au propriétaire
+    # du repo, pour qu'il puisse les lire et les supprimer sans sudo.
+    - name: Lire le propriétaire du repo
+      ansible.builtin.stat:
+        path: "{{ playbook_dir }}/.."
+      register: repository
+
+    - name: Créer le dossier des rapports
+      ansible.builtin.file:
+        path: "{{ reports_dir }}"
+        state: directory
+        owner: "{{ repository.stat.uid }}"
+        group: "{{ repository.stat.gid }}"
+        mode: "0755"
+
+    - name: Créer la VM (simulé)
+      ansible.builtin.debug:
+        msg: "[simulé] VM {{ vm_name }} ({{ vm_type }}, {{ hosting_mode }}) créée, adresse {{ vm_address }}"
+
+    - name: Écrire le rapport de création de la VM
+      ansible.builtin.copy:
+        dest: "{{ reports_dir }}/{{ now(fmt='%Y-%m-%d') }}_create_vm_{{ vm_name }}.txt"
+        owner: "{{ repository.stat.uid }}"
+        group: "{{ repository.stat.gid }}"
+        mode: "0644"
+        content: |
+          Action simulée : création de VM
+          Date      : {{ now(fmt='%Y-%m-%d %H:%M:%S') }}
+          Client    : {{ project }}
+          VM        : {{ vm_name }}
+          Type      : {{ vm_type }} ({{ hosting_mode }})
+          Adresse   : {{ vm_address }}
+          Mot de passe root : généré, rangé dans Passbolt (jamais écrit ici)
+
+    # Les secrets à ranger dans Passbolt par ops_sync.
+    - name: Déclarer les secrets générés
+      ansible.builtin.set_fact:
+        ops_sync_secrets:
+          - name: "SSH root {{ vm_name }}"
+            username: root
+            uri: "ssh://{{ vm_address }}"
+            password: "{{ vm_root_password }}"
+      no_log: true
+
+    - name: Synchroniser les outils
+      ansible.builtin.include_role:
+        name: ops_sync

@@ -1,0 +1,63 @@
+# Rôle ops_sync : à inclure en fin de playbook. Il reporte l'intervention
+# dans les outils via la CLI ops, sans aucune ressaisie :
+#   Passbolt (secrets) → NetBox (VM) → Icinga (supervision) → fiche client
+#   → tâche OpenProject clôturée avec le temps passé.
+#
+# La CLI ops lit ses URL et jetons dans le .env de la machine (jamais en
+# argument). Chaque commande est idempotente : rejouer le playbook ne crée
+# pas de doublon.
+#
+# check_mode: false sur chaque appel : en --check, ops tourne quand même,
+# mais avec --dry-run, pour montrer ce qui serait écrit.
+
+- name: Préparer l'option dry-run d'ops
+  ansible.builtin.set_fact:
+    ops_sync_dry_run_flag: "{{ ['--dry-run'] if ops_sync_dry_run | bool else [] }}"
+
+- name: Ranger les secrets générés dans Passbolt
+  ansible.builtin.command:
+    argv: "{{ ['ops', 'secret', 'store', ops_sync_project, item.name, '--username', item.username, '--uri', item.uri] + ops_sync_dry_run_flag }}"
+    # Le mot de passe passe par l'entrée standard, jamais par la ligne de commande.
+    stdin: "{{ item.password }}"
+  loop: "{{ ops_sync_secrets }}"
+  # no_log : masque le mot de passe dans la sortie et les logs d'Ansible.
+  no_log: true
+  check_mode: false
+  register: ops_sync_secret_results
+  changed_when: "'rien à faire' not in ops_sync_secret_results.stdout and 'Dry-run' not in ops_sync_secret_results.stdout"
+
+- name: Inscrire la VM dans NetBox
+  ansible.builtin.command:
+    argv: "{{ ['ops', 'vm', 'create', ops_sync_project, ops_sync_vm_name, '--application', ops_sync_application] + ops_sync_dry_run_flag }}"
+  check_mode: false
+  register: ops_sync_vm_result
+  changed_when: "'rien à faire' not in ops_sync_vm_result.stdout and 'Dry-run' not in ops_sync_vm_result.stdout"
+
+- name: Superviser le host dans Icinga
+  ansible.builtin.command:
+    argv: "{{ ['ops', 'host', 'create', ops_sync_project, ops_sync_vm_name, '--address', ops_sync_vm_address, '--vm-type', ops_sync_vm_type, '--hosting-mode', ops_sync_hosting_mode] + ops_sync_dry_run_flag }}"
+  check_mode: false
+  register: ops_sync_host_result
+  changed_when: "'rien à faire' not in ops_sync_host_result.stdout and 'Dry-run' not in ops_sync_host_result.stdout"
+
+- name: Mettre à jour la fiche client
+  ansible.builtin.command:
+    argv: "{{ ['ops', 'client-sheet', 'update', ops_sync_project] + ops_sync_dry_run_flag }}"
+  check_mode: false
+  register: ops_sync_client_sheet_result
+  changed_when: "'rien à faire' not in ops_sync_client_sheet_result.stdout and 'Dry-run' not in ops_sync_client_sheet_result.stdout"
+
+- name: Créer la tâche OpenProject clôturée avec le temps passé
+  ansible.builtin.command:
+    argv: "{{ ['ops', 'task', 'create', ops_sync_project, ops_sync_task_subject, '--summary', ops_sync_task_summary, '--spent-hours', ops_sync_spent_hours | string, '--assignee', ops_sync_assignee] + ops_sync_dry_run_flag }}"
+  check_mode: false
+  register: ops_sync_task_result
+  changed_when: "'rien à faire' not in ops_sync_task_result.stdout and 'Dry-run' not in ops_sync_task_result.stdout"
+
+- name: Afficher le compte rendu d'ops
+  ansible.builtin.debug:
+    # Seule la sortie standard d'ops est reprise : elle ne contient jamais de
+    # secret (le résultat complet des tâches no_log, lui, n'est pas affiché).
+    msg: "{{ ((ops_sync_secret_results.results | map(attribute='stdout_lines') | list)
+              + [ops_sync_vm_result.stdout_lines, ops_sync_host_result.stdout_lines,
+                 ops_sync_client_sheet_result.stdout_lines, ops_sync_task_result.stdout_lines]) | flatten }}"

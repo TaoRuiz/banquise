@@ -1,0 +1,463 @@
+# Banc de démo du POC « ops ».
+#
+# Ce compose sert UNIQUEMENT à la démonstration : en production, les outils
+# tournent sur leurs propres serveurs, sans Docker.
+#
+# Les mots de passe internes (bases, clés d'application) sont lus dans
+# demo/.env, non commité : copier demo/.env.example puis remplir les valeurs.
+#
+# Ports exposés sur l'hôte :
+#   OpenProject  http://localhost:8080
+#   NetBox       http://localhost:8000
+#   Passbolt     http://localhost:8082
+#   BookStack    http://localhost:6875
+#   Icinga Web 2 http://localhost:8083
+
+name: ops-demo
+
+services:
+
+  # ---------------------------------------------------------------------------
+  # OpenProject : projets, tâches, temps passé, wiki client.
+  # Image « all-in-one » : base PostgreSQL et memcached sont incluses dans le
+  # conteneur, ce qui suffit largement pour une démo.
+  # ---------------------------------------------------------------------------
+  openproject:
+    image: openproject/openproject:18
+    environment:
+      SECRET_KEY_BASE: ${OPENPROJECT_SECRET_KEY_BASE:?à définir dans demo/.env}
+      # Doit correspondre à l'URL utilisée dans le navigateur, sinon
+      # OpenProject refuse les requêtes (protection contre l'usurpation d'hôte).
+      OPENPROJECT_HOST__NAME: localhost:8080
+      # Nom de service autorisé en plus : la CLI ops appelle l'API depuis le
+      # réseau du banc (conteneur ansible) via http://openproject.
+      OPENPROJECT_ADDITIONAL__HOST__NAMES: "[openproject]"
+      OPENPROJECT_HTTPS: "false"
+      OPENPROJECT_DEFAULT__LANGUAGE: fr
+      # Mot de passe du compte « admin » créé au premier démarrage, sans
+      # changement forcé à la première connexion (gain de temps en démo).
+      OPENPROJECT_SEED_ADMIN_USER_PASSWORD: ${OPENPROJECT_ADMIN_PASSWORD:?à définir dans demo/.env}
+      OPENPROJECT_SEED_ADMIN_USER_PASSWORD_RESET: "false"
+    ports:
+      - "8080:80"
+    volumes:
+      - openproject-pgdata:/var/openproject/pgdata
+      - openproject-assets:/var/openproject/assets
+    healthcheck:
+      # Le premier démarrage (migrations + données initiales) prend plusieurs
+      # minutes : start_period large pour ne pas le déclarer en échec trop tôt.
+      test: ["CMD-SHELL", "curl -fs http://localhost:80/health_checks/default || exit 1"]
+      start_period: 300s
+      interval: 15s
+      timeout: 5s
+      retries: 10
+
+  # ---------------------------------------------------------------------------
+  # NetBox : inventaire du parc (clients = tenants, VM, applications).
+  # Repris du projet officiel netbox-community/netbox-docker, simplifié :
+  # l'image embarque déjà une configuration pilotée par variables d'environnement.
+  # ---------------------------------------------------------------------------
+  netbox:
+    image: netboxcommunity/netbox:v4.7
+    depends_on:
+      netbox-postgres:
+        condition: service_healthy
+      netbox-redis:
+        condition: service_healthy
+      netbox-redis-cache:
+        condition: service_healthy
+    environment: &netbox-environment
+      DB_HOST: netbox-postgres
+      DB_NAME: netbox
+      DB_USER: netbox
+      DB_PASSWORD: ${NETBOX_DB_PASSWORD:?à définir dans demo/.env}
+      REDIS_HOST: netbox-redis
+      REDIS_PASSWORD: ${NETBOX_REDIS_PASSWORD:?à définir dans demo/.env}
+      REDIS_DATABASE: 0
+      REDIS_CACHE_HOST: netbox-redis-cache
+      REDIS_CACHE_PASSWORD: ${NETBOX_REDIS_PASSWORD}
+      REDIS_CACHE_DATABASE: 1
+      SECRET_KEY: ${NETBOX_SECRET_KEY:?à définir dans demo/.env}
+      # Clé servant à hacher les jetons d'API (obligatoire depuis NetBox 4.5).
+      API_TOKEN_PEPPER_1: ${NETBOX_API_TOKEN_PEPPER:?à définir dans demo/.env}
+      # Création automatique du compte administrateur au premier démarrage.
+      SKIP_SUPERUSER: "false"
+      SUPERUSER_NAME: admin
+      SUPERUSER_EMAIL: admin@example.com
+      SUPERUSER_PASSWORD: ${NETBOX_ADMIN_PASSWORD:?à définir dans demo/.env}
+    ports:
+      - "8000:8080"
+    volumes:
+      - netbox-media:/opt/netbox/netbox/media
+    healthcheck:
+      # Le premier démarrage applique toutes les migrations de la base :
+      # plusieurs minutes, d'où un start_period large.
+      test: /opt/netbox/health.sh
+      start_period: 300s
+      interval: 15s
+      timeout: 3s
+
+  # Exécute les tâches de fond de NetBox (webhooks, scripts).
+  netbox-worker:
+    image: netboxcommunity/netbox:v4.7
+    depends_on:
+      netbox:
+        condition: service_healthy
+    environment: *netbox-environment
+    command: ["/opt/netbox/venv/bin/python", "/opt/netbox/netbox/manage.py", "rqworker"]
+    healthcheck:
+      test: ps -aux | grep -v grep | grep -q rqworker || exit 1
+      start_period: 20s
+      interval: 15s
+      timeout: 3s
+
+  netbox-postgres:
+    image: postgres:18-alpine
+    environment:
+      POSTGRES_DB: netbox
+      POSTGRES_USER: netbox
+      POSTGRES_PASSWORD: ${NETBOX_DB_PASSWORD}
+    volumes:
+      - netbox-postgres:/var/lib/postgresql
+    healthcheck:
+      test: pg_isready -q -t 2 -d netbox -U netbox
+      start_period: 20s
+      interval: 10s
+      timeout: 30s
+      retries: 5
+
+  # Deux instances Valkey (fork libre de Redis), comme dans netbox-docker :
+  # l'une pour la file de tâches, l'autre pour le cache.
+  netbox-redis:
+    image: valkey/valkey:9.1-alpine
+    command: ["sh", "-c", "valkey-server --appendonly yes --requirepass \"$$REDIS_PASSWORD\""]
+    environment:
+      REDIS_PASSWORD: ${NETBOX_REDIS_PASSWORD}
+    volumes:
+      - netbox-redis:/data
+    healthcheck: &valkey-healthcheck
+      test: '[ "$$(valkey-cli --pass "$$REDIS_PASSWORD" ping)" = "PONG" ]'
+      start_period: 5s
+      interval: 1s
+      timeout: 3s
+      retries: 5
+
+  netbox-redis-cache:
+    image: valkey/valkey:9.1-alpine
+    command: ["sh", "-c", "valkey-server --requirepass \"$$REDIS_PASSWORD\""]
+    environment:
+      REDIS_PASSWORD: ${NETBOX_REDIS_PASSWORD}
+    healthcheck: *valkey-healthcheck
+
+  # ---------------------------------------------------------------------------
+  # Passbolt (édition communautaire) : coffre-fort des mots de passe.
+  # Servi en HTTP simple pour éviter un certificat auto-signé : acceptable
+  # uniquement parce que tout reste sur la machine de démo.
+  # ---------------------------------------------------------------------------
+  passbolt:
+    image: passbolt/passbolt:5.19.0-1-ce
+    depends_on:
+      passbolt-db:
+        condition: service_healthy
+    environment:
+      APP_FULL_BASE_URL: http://localhost:8082
+      PASSBOLT_SSL_FORCE: "false"
+      DATASOURCES_DEFAULT_HOST: passbolt-db
+      DATASOURCES_DEFAULT_USERNAME: passbolt
+      DATASOURCES_DEFAULT_PASSWORD: ${PASSBOLT_DB_PASSWORD:?à définir dans demo/.env}
+      DATASOURCES_DEFAULT_DATABASE: passbolt
+    ports:
+      - "8082:80"
+    volumes:
+      # Clés GPG et JWT du serveur : à conserver, sinon les comptes existants
+      # ne peuvent plus s'authentifier.
+      - passbolt-gpg:/etc/passbolt/gpg
+      - passbolt-jwt:/etc/passbolt/jwt
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fs http://localhost/healthcheck/status.json || exit 1"]
+      start_period: 60s
+      interval: 15s
+      timeout: 5s
+      retries: 10
+
+  passbolt-db:
+    image: mariadb:10.11
+    environment:
+      MARIADB_RANDOM_ROOT_PASSWORD: "true"
+      MARIADB_DATABASE: passbolt
+      MARIADB_USER: passbolt
+      MARIADB_PASSWORD: ${PASSBOLT_DB_PASSWORD}
+    volumes:
+      - passbolt-db:/var/lib/mysql
+    healthcheck: &mariadb-healthcheck
+      test: ["CMD", "healthcheck.sh", "--connect", "--innodb_initialized"]
+      start_period: 20s
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  # ---------------------------------------------------------------------------
+  # BookStack : procédures génériques (support client, WF 2).
+  # Compte par défaut : admin@admin.com / password (à changer à la 1re connexion).
+  # ---------------------------------------------------------------------------
+  bookstack:
+    image: lscr.io/linuxserver/bookstack:v26.12-ls304
+    depends_on:
+      bookstack-db:
+        condition: service_healthy
+    environment:
+      TZ: Europe/Paris
+      APP_URL: http://localhost:6875
+      APP_KEY: ${BOOKSTACK_APP_KEY:?à définir dans demo/.env}
+      DB_HOST: bookstack-db
+      DB_PORT: 3306
+      DB_DATABASE: bookstack
+      DB_USERNAME: bookstack
+      DB_PASSWORD: ${BOOKSTACK_DB_PASSWORD:?à définir dans demo/.env}
+    ports:
+      - "6875:80"
+    volumes:
+      - bookstack-config:/config
+
+  bookstack-db:
+    image: mariadb:10.11
+    environment:
+      MARIADB_RANDOM_ROOT_PASSWORD: "true"
+      MARIADB_DATABASE: bookstack
+      MARIADB_USER: bookstack
+      MARIADB_PASSWORD: ${BOOKSTACK_DB_PASSWORD}
+    volumes:
+      - bookstack-db:/var/lib/mysql
+    healthcheck: *mariadb-healthcheck
+
+  # ---------------------------------------------------------------------------
+  # Icinga : supervision. Cinq briques, toutes en images officielles Icinga :
+  #   icinga2          moteur de supervision (exécute les sondes, expose l'API)
+  #   icingadb-redis   tampon où Icinga 2 publie l'état courant
+  #   icingadb         démon qui recopie cet état dans la base SQL
+  #   icinga-db        MariaDB : bases icingadb, icingaweb et director
+  #   icingaweb2       interface web, avec les modules Icinga DB Web et Director
+  # Le service director-init, lancé une seule fois, prépare Director.
+  # ---------------------------------------------------------------------------
+  icinga2:
+    image: icinga/icinga2:2.16
+    hostname: icinga2
+    environment:
+      # Au premier démarrage, configure ce nœud comme maître (certificats,
+      # API sur le port 5665). Le nom « icinga2 » est repris par Director.
+      ICINGA_MASTER: "1"
+      ICINGA_CN: icinga2
+      ICINGA_API_PASSWORD: ${ICINGA_API_PASSWORD:?à définir dans demo/.env}
+      # WF 3 : adresse et jeton du webhook ops, lus par notify-ops.sh.
+      OPS_WEBHOOK_URL: http://ops-webhook:8000/alerts/icinga
+      OPS_WEBHOOK_TOKEN: ${OPS_WEBHOOK_TOKEN:?à définir dans demo/.env}
+    command: ["sh", "/icinga2-start.sh"]
+    volumes:
+      - icinga2-data:/data
+      - ./icinga/icinga2-start.sh:/icinga2-start.sh:ro
+      # WF 3 : commande de notification vers le webhook ops, et sa config.
+      - ./icinga/notify-ops.sh:/usr/local/bin/notify-ops.sh:ro
+      - ./icinga/ops-notifications.conf:/data/etc/icinga2/conf.d/ops-notifications.conf:ro
+    depends_on:
+      icingadb-redis:
+        condition: service_healthy
+    healthcheck:
+      # L'API répond : le démon est prêt à recevoir la configuration.
+      test: ["CMD-SHELL", "bash -c '</dev/tcp/localhost/5665' || exit 1"]
+      start_period: 30s
+      interval: 10s
+      timeout: 3s
+      retries: 10
+
+  icingadb-redis:
+    image: valkey/valkey:9.1-alpine
+    healthcheck:
+      test: '[ "$$(valkey-cli ping)" = "PONG" ]'
+      start_period: 5s
+      interval: 1s
+      timeout: 3s
+      retries: 5
+
+  icingadb:
+    image: icinga/icingadb:1.6
+    environment:
+      ICINGADB_REDIS_HOST: icingadb-redis
+      ICINGADB_REDIS_PORT: 6379
+      ICINGADB_DATABASE_TYPE: mysql
+      ICINGADB_DATABASE_HOST: icinga-db
+      ICINGADB_DATABASE_PORT: 3306
+      ICINGADB_DATABASE_DATABASE: icingadb
+      ICINGADB_DATABASE_USER: icinga
+      ICINGADB_DATABASE_PASSWORD: ${ICINGA_DB_PASSWORD:?à définir dans demo/.env}
+    depends_on:
+      icinga-db:
+        condition: service_healthy
+      icingadb-redis:
+        condition: service_healthy
+
+  icinga-db:
+    image: mariadb:10.11
+    environment:
+      MARIADB_RANDOM_ROOT_PASSWORD: "true"
+      MARIADB_USER: icinga
+      MARIADB_PASSWORD: ${ICINGA_DB_PASSWORD}
+    volumes:
+      - icinga-db:/var/lib/mysql
+      - ./icinga/create-databases.sh:/docker-entrypoint-initdb.d/create-databases.sh:ro
+    healthcheck: *mariadb-healthcheck
+
+  icingaweb2:
+    image: icinga/icingaweb2:2.14
+    # Toute la configuration est passée en variables d'environnement : l'image
+    # les traduit en fichiers .ini (icingaweb.<fichier>.<section>.<option>).
+    environment: &icingaweb2-environment
+      icingaweb.enabledModules: icingadb,director
+      # Configuration, comptes et groupes stockés dans la base icingaweb.
+      icingaweb.config.global.config_backend: db
+      icingaweb.config.global.config_resource: icingaweb_db
+      icingaweb.config.logging.log: php
+      icingaweb.authentication.icingaweb2.backend: db
+      icingaweb.authentication.icingaweb2.resource: icingaweb_db
+      icingaweb.groups.icingaweb2.backend: db
+      icingaweb.groups.icingaweb2.resource: icingaweb_db
+      # Compte administrateur de l'interface, avec tous les droits.
+      icingaweb.passwords.icingaweb2.icingaadmin: ${ICINGAWEB_ADMIN_PASSWORD:?à définir dans demo/.env}
+      icingaweb.roles.Administrators.users: icingaadmin
+      icingaweb.roles.Administrators.permissions: "*"
+      # Connexions aux trois bases.
+      icingaweb.resources.icingaweb_db.type: db
+      icingaweb.resources.icingaweb_db.db: mysql
+      icingaweb.resources.icingaweb_db.host: icinga-db
+      icingaweb.resources.icingaweb_db.dbname: icingaweb
+      icingaweb.resources.icingaweb_db.username: icinga
+      icingaweb.resources.icingaweb_db.password: ${ICINGA_DB_PASSWORD}
+      icingaweb.resources.icingaweb_db.charset: utf8mb4
+      icingaweb.resources.icingadb.type: db
+      icingaweb.resources.icingadb.db: mysql
+      icingaweb.resources.icingadb.host: icinga-db
+      icingaweb.resources.icingadb.dbname: icingadb
+      icingaweb.resources.icingadb.username: icinga
+      icingaweb.resources.icingadb.password: ${ICINGA_DB_PASSWORD}
+      icingaweb.resources.icingadb.charset: utf8mb4
+      icingaweb.resources.director_db.type: db
+      icingaweb.resources.director_db.db: mysql
+      icingaweb.resources.director_db.host: icinga-db
+      icingaweb.resources.director_db.dbname: director
+      icingaweb.resources.director_db.username: icinga
+      icingaweb.resources.director_db.password: ${ICINGA_DB_PASSWORD}
+      icingaweb.resources.director_db.charset: utf8mb4
+      # Module Icinga DB Web : lecture de l'état, envoi des commandes via l'API.
+      icingaweb.modules.icingadb.config.icingadb.resource: icingadb
+      icingaweb.modules.icingadb.redis.redis1.host: icingadb-redis
+      icingaweb.modules.icingadb.redis.redis1.port: 6379
+      icingaweb.modules.icingadb.commandtransports.icinga2.transport: api
+      icingaweb.modules.icingadb.commandtransports.icinga2.host: icinga2
+      icingaweb.modules.icingadb.commandtransports.icinga2.port: 5665
+      icingaweb.modules.icingadb.commandtransports.icinga2.username: icingaweb
+      icingaweb.modules.icingadb.commandtransports.icinga2.password: ${ICINGA_API_PASSWORD}
+      # Module Director : sa base, et l'accès à l'API Icinga 2 pour l'import
+      # initial (« kickstart ») et le déploiement de la configuration.
+      icingaweb.modules.director.config.db.resource: director_db
+      icingaweb.modules.director.kickstart.config.endpoint: icinga2
+      icingaweb.modules.director.kickstart.config.host: icinga2
+      icingaweb.modules.director.kickstart.config.port: 5665
+      icingaweb.modules.director.kickstart.config.username: icingaweb
+      icingaweb.modules.director.kickstart.config.password: ${ICINGA_API_PASSWORD}
+    ports:
+      - "8083:8080"
+    volumes:
+      - icingaweb2-data:/data
+    depends_on:
+      icinga-db:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "bash -c '</dev/tcp/localhost/8080' || exit 1"]
+      start_period: 30s
+      interval: 10s
+      timeout: 3s
+      retries: 10
+
+  # Préparation de Director, une seule fois après le démarrage : création des
+  # tables (migrations), import de la configuration de base d'Icinga 2
+  # (kickstart) puis premier déploiement. Relancer ces commandes est sans risque.
+  # Pas de volume : l'image régénère sa configuration depuis les mêmes variables.
+  director-init:
+    image: icinga/icingaweb2:2.14
+    environment: *icingaweb2-environment
+    command:
+      - bash
+      - -ec
+      - |
+        icingacli director migration run
+        icingacli director kickstart run
+        icingacli director config deploy
+    restart: "no"
+    depends_on:
+      icingaweb2:
+        condition: service_healthy
+      icinga2:
+        condition: service_healthy
+
+  # ---------------------------------------------------------------------------
+  # Machine d'automatisation : joue le rôle du poste d'admin sys qui lance
+  # les playbooks Ansible. Le repo est monté dans /workspace pour que les
+  # modifications faites sur l'hôte soient visibles immédiatement.
+  # Utilisation : docker compose exec ansible bash
+  # ---------------------------------------------------------------------------
+  ansible:
+    build: ./ansible-runner
+    working_dir: /workspace
+    volumes:
+      - ..:/workspace
+    # Installe la CLI ops depuis le repo monté (mode éditable : une
+    # modification du code est prise en compte sans réinstaller), puis le
+    # conteneur reste simplement disponible.
+    command: ["sh", "-c", "pip install --quiet --root-user-action=ignore -e '/workspace[test]' && exec sleep infinity"]
+    healthcheck:
+      test: ["CMD", "ops", "--help"]
+      start_period: 120s
+      interval: 10s
+      timeout: 10s
+      retries: 3
+
+  # ---------------------------------------------------------------------------
+  # Webhook ops (WF 3) : reçoit les notifications d'Icinga et ouvre ou
+  # commente les tâches de panne dans OpenProject. Même image que ansible ;
+  # jetons d'API lus dans le .env du repo, comme la CLI.
+  # Non exposé sur l'hôte : seul icinga2 l'appelle, par le réseau du banc.
+  # ---------------------------------------------------------------------------
+  ops-webhook:
+    build: ./ansible-runner
+    working_dir: /workspace
+    environment:
+      # Jeton partagé avec icinga2 : sans lui, le webhook refuse tout.
+      OPS_WEBHOOK_TOKEN: ${OPS_WEBHOOK_TOKEN:?à définir dans demo/.env}
+      # Fichier anti-doublon dans un volume : il survit aux redémarrages et
+      # n'écrit pas dans le repo de l'hôte.
+      ALERT_STATE_FILE: /var/lib/ops-webhook/alert_tasks.json
+    volumes:
+      - ..:/workspace
+      - ops-webhook-state:/var/lib/ops-webhook
+    command: ["sh", "-c", "pip install --quiet --root-user-action=ignore -e /workspace && exec uvicorn ops.webhook:app --host 0.0.0.0 --port 8000"]
+    healthcheck:
+      test: ["CMD-SHELL", "bash -c '</dev/tcp/localhost/8000' || exit 1"]
+      start_period: 120s
+      interval: 10s
+      timeout: 3s
+      retries: 3
+
+volumes:
+  openproject-pgdata:
+  openproject-assets:
+  netbox-media:
+  netbox-postgres:
+  netbox-redis:
+  passbolt-gpg:
+  passbolt-jwt:
+  passbolt-db:
+  bookstack-config:
+  bookstack-db:
+  icinga2-data:
+  icinga-db:
+  icingaweb2-data:
+  ops-webhook-state:

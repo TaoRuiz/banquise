@@ -1,0 +1,117 @@
+# WF 2, cas 3 : un client demande une protection htaccess sur un site.
+#
+# Préalable : la demande existe dans OpenProject (tâche ouverte dans le projet
+# du client). Le playbook, dans l'ordre :
+#   1. génère le mot de passe (jamais affiché) ;
+#   2. le range dans le dossier Passbolt du client (lien déjà dans la fiche
+#      client : le client le reçoit par Passbolt, pas par mail) ;
+#   3. applique le htaccess (simulé : message + rapport dans reports/) ;
+#   4. clôture la tâche avec un commentaire et le temps passé.
+#
+# Utilisation (conteneur ansible, dossier /workspace/ansible) :
+#   ansible-playbook htaccess.yml -e project=fromagerie-dupont -e task=44 \
+#     -e site=https://preprod.fromagerie-dupont.fr
+# Options : -e htaccess_user=<login> (défaut : client), --check (dry-run).
+
+- name: Protéger un site par htaccess
+  hosts: localhost
+  connection: local
+  gather_facts: false
+
+  vars:
+    reports_dir: "{{ playbook_dir }}/../reports"
+    dry_run_flag: "{{ ['--dry-run'] if ansible_check_mode else [] }}"
+    htaccess_user: client
+    assignee: admin.sys
+    spent_hours: 0.25
+    secret_name: "htaccess {{ site }}"
+
+  tasks:
+    - name: Vérifier les paramètres du playbook
+      ansible.builtin.assert:
+        that:
+          - project is defined
+          - task is defined
+          - site is defined
+        fail_msg: "Paramètres attendus : -e project=<identifiant OpenProject> -e task=<n° de tâche> -e site=<URL>"
+
+    - name: Générer le mot de passe htaccess
+      ansible.builtin.set_fact:
+        htaccess_password: "{{ lookup('ansible.builtin.password', '/dev/null', length=20, chars=['ascii_letters', 'digits']) }}"
+      no_log: true
+
+    - name: Ranger le mot de passe dans Passbolt
+      ansible.builtin.command:
+        argv: "{{ ['ops', 'secret', 'store', project, secret_name, '--username', htaccess_user, '--uri', site] + dry_run_flag }}"
+        # Le mot de passe passe par l'entrée standard, jamais par la ligne de commande.
+        stdin: "{{ htaccess_password }}"
+      no_log: true
+      check_mode: false
+      register: store_result
+      changed_when: "'rien à faire' not in store_result.stdout and 'Dry-run' not in store_result.stdout"
+
+    # Appliqué seulement si le secret vient d'être rangé : à la relance, le
+    # secret existe déjà, et réappliquer un nouveau mot de passe le rendrait
+    # différent de celui de Passbolt.
+    - name: Appliquer le htaccess (simulé)
+      when: "'rien à faire' not in store_result.stdout"
+      block:
+        - name: Annoncer la protection du site
+          ansible.builtin.debug:
+            msg: "[simulé] htaccess posé sur {{ site }} (utilisateur {{ htaccess_user }})"
+
+        - name: Lire le propriétaire du repo
+          ansible.builtin.stat:
+            path: "{{ playbook_dir }}/.."
+          register: repository
+
+        - name: Créer le dossier des rapports
+          ansible.builtin.file:
+            path: "{{ reports_dir }}"
+            state: directory
+            owner: "{{ repository.stat.uid }}"
+            group: "{{ repository.stat.gid }}"
+            mode: "0755"
+
+        - name: Écrire le rapport du htaccess
+          ansible.builtin.copy:
+            dest: "{{ reports_dir }}/{{ now(fmt='%Y-%m-%d') }}_htaccess_{{ project }}_{{ task }}.txt"
+            owner: "{{ repository.stat.uid }}"
+            group: "{{ repository.stat.gid }}"
+            mode: "0644"
+            content: |
+              Action simulée : protection htaccess
+              Date        : {{ now(fmt='%Y-%m-%d %H:%M:%S') }}
+              Client      : {{ project }}
+              Tâche       : {{ task }}
+              Site        : {{ site }}
+              Utilisateur : {{ htaccess_user }}
+              Mot de passe : rangé dans Passbolt (jamais écrit ici)
+
+    # Le lien du dossier Passbolt est la dernière URL du compte rendu d'ops
+    # (la première est celle du site, dans le nom du secret).
+    - name: Clôturer la tâche avec le temps passé
+      ansible.builtin.command:
+        argv:
+          - ops
+          - task
+          - close
+          - "{{ project }}"
+          - "{{ task | string }}"
+          - --comment
+          - >-
+            Protection htaccess posée sur {{ site }} (utilisateur « {{ htaccess_user }} »).
+            Le mot de passe est dans Passbolt, dossier du client :
+            {{ store_result.stdout | regex_findall('https?://\S+') | last | default('voir la fiche client', true) }}
+          - --spent-hours
+          - "{{ spent_hours | string }}"
+          - --assignee
+          - "{{ assignee }}"
+          - "{{ '--dry-run' if ansible_check_mode else omit }}"
+      check_mode: false
+      register: close_result
+      changed_when: "'rien à faire' not in close_result.stdout and 'Dry-run' not in close_result.stdout"
+
+    - name: Afficher le compte rendu d'ops
+      ansible.builtin.debug:
+        msg: "{{ store_result.stdout_lines + close_result.stdout_lines }}"

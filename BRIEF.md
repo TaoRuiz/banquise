@@ -26,8 +26,8 @@ Le POC n'a pas à tout trancher : il montre des apps qui communiquent et font le
 | Inventaire du parc (VM, clients, apps) | NetBox | WF 1, 4 |
 | Secrets | Passbolt | WF 1, 2, 4 |
 | Supervision | Icinga 2 + Icinga Web 2 + module **Director** | WF 1, 3, 4 |
-| Procédures génériques | BookStack | WF 2 seulement (optionnel) |
-| Automatisation | Ansible (lancé **depuis l'hôte**) | WF 1, 2, 4 |
+| Procédures génériques | BookStack (démarré avec le banc) | WF 2 |
+| Automatisation | Ansible (lancé depuis le conteneur `ansible` du banc, qui joue le poste d'admin sys) | WF 1, 2, 4 |
 | Colle | repo `ops` en Python (ce que tu vas écrire) | tous |
 
 ## 3. Règles non négociables
@@ -75,7 +75,7 @@ ops/
 
 Principes :
 - Les **actions** sont des fonctions Python bien nommées, réutilisées telles quelles par la CLI, Ansible et le webhook. Une future surcouche MCP les exposerait aussi, mais **pas dans ce POC** (le mentionner seulement dans le README).
-- Le rôle Ansible `ops_sync` appelle la CLI `ops` installée sur l'hôte (`ansible.builtin.command`), avec les jetons passés par l'environnement, pas en argument.
+- Le rôle Ansible `ops_sync` appelle la CLI `ops` installée sur la machine qui lance Ansible (`ansible.builtin.command`), avec les jetons passés par l'environnement, pas en argument.
 - Intégration dans un playbook existant, objectif visible dans la démo :
 
 ```yaml
@@ -122,7 +122,7 @@ Cas 1 et 2 (dev + Claude Code qui renseigne la tâche, le temps et la doc, aprè
 
 ## 6. Banc de démo (docker compose)
 
-- Un seul `demo/docker-compose.yml` : OpenProject (image all-in-one), NetBox (s'inspirer de `netbox-community/netbox-docker`), Passbolt + MariaDB, Icinga 2 + Icinga Web 2 + Director + base. BookStack en profil compose optionnel (`--profile wf2`).
+- Un seul `demo/docker-compose.yml` : OpenProject (image all-in-one), NetBox (s'inspirer de `netbox-community/netbox-docker`), Passbolt + MariaDB, Icinga 2 + Icinga Web 2 + Director + base, BookStack + MariaDB, et un conteneur `ansible` (Python + ansible-core, repo monté dans `/workspace`) qui lance les playbooks.
 - Prévoir **8 à 16 Go de RAM**. Ajouter des healthchecks et un script d'attente.
 - Icinga en Docker est moins standard : s'il bloque plus d'une heure, proposer l'alternative d'une petite VM Debian avec les paquets officiels, et me demander.
 - `seed.py` crée les jetons d'API si possible, sinon le README explique où les créer à la main (une fois).
@@ -169,3 +169,82 @@ Ne pas implémenter, mais lister dans le README :
 - Import automatique NetBox → Icinga Director (NetBox seule source de vérité) : piste v2.
 - Surcouche MCP / portail, synchro LDAP/AD (groupes OpenProject = édition Enterprise), Semaphore UI : plus tard.
 - Autres cas : arrivée/départ collaborateur, mise en prod, renouvellements (certifs, domaines, MAJ sécu), changement d'infra, reporting temps/facturation.
+
+## 11. État d'avancement (à mettre à jour avant chaque commit)
+
+Sert à interrompre puis reprendre le travail. Branche en cours : `feat/project_init`.
+
+**Fait**
+- `CLAUDE.md` : langue (code en anglais, commentaires et docs en français), commentaires détaillés.
+- `.gitignore` (`.env`, `reports/`, Python, `.idea/`).
+- Étape 1, partie 1 : `demo/docker-compose.yml` avec OpenProject 18, NetBox v4.7 (+ worker, PostgreSQL, 2 Valkey), Passbolt CE 5.19 (+ MariaDB), BookStack v26.12 (+ MariaDB) et le conteneur `ansible` (`demo/ansible-runner/Dockerfile`). Secrets internes dans `demo/.env` (modèle : `demo/.env.example`). Tous les services passent `healthy`, les 4 UI répondent en HTTP 200. Lancement décrit dans le README.
+- Étape 1, partie 2 : Icinga dans le compose, en images officielles : `icinga2` 2.16 (maître, API 5665), `icingadb` 1.6 + `icingadb-redis` (Valkey), `icinga-db` (MariaDB avec les bases icingadb, icingaweb, director), `icingaweb2` 2.14 (modules Icinga DB Web + Director, configurés par variables d'environnement) sur le port 8083, et `director-init` (une seule exécution : migrations, kickstart, premier déploiement). Scripts du banc dans `demo/icinga/`. Vérifié : connexion Icinga Web OK, API REST Director OK (zones importées), déploiement Director OK.
+- Étape 1, partie 3 : jetons d'API OpenProject, NetBox et BookStack dans `.env`, chacun vérifié par un appel à son API.
+- Étape 1, partie 4 : compte admin Passbolt `admin@example.com` créé en CLI et activé dans le navigateur (commande dans le README). Phrase de passe connue de l'utilisateur seulement, jamais stockée dans le repo. **Étape 1 terminée.**
+- Étape 2, partie 1 (mise en place Python) : `pyproject.toml` (hatchling ; httpx, typer, pydantic-settings), `ops/config.py` (pydantic-settings, `.env` à la racine, secrets en `SecretStr`), `ops/cli.py` (Typer). Le conteneur `ansible` installe ops en mode éditable au démarrage (`ops --help` sert de healthcheck). `.env.example` à la racine contient les URL vues depuis le réseau du banc ; `demo/create-api-tokens.sh` crée `.env` depuis ce modèle et remplace les `changeme` (y compris le mot de passe Director).
+- Étape 2, partie 2 : connecteurs `ops/connectors/` openproject, netbox, bookstack, icinga (Director), chacun avec `build_client()` et `ping()` ; commande `ops ping <outil>`. Vérifié depuis le conteneur `ansible` : les 4 pings OK, un jeton invalide donne un échec lisible (code 1) sans afficher de secret.
+
+- Étape 2, partie 3 (risques de la section 7, objets de test supprimés ensuite) :
+  - n° 1, fiche client : wiki non écrivable par l'API → description du projet OpenProject (ADR 0008) ;
+  - n° 2, Passbolt : compte dédié créé sans navigateur (ADR 0011), connexion JWT et chiffrement faits par ops, ressources v5 (ADR 0013, remplace 0012) ; `ops ping passbolt` OK, création + relecture d'un secret testée ;
+  - n° 3, Director : `POST /director/host` (template puis host) → 201, `POST /director/config/deploy` → 200, host visible dans l'API Icinga 2 ;
+  - n° 4, webhook : `icinga2` joint les autres conteneurs par leur nom → service `ops-webhook` à l'étape 5 (ADR 0010).
+- **Étape 2 terminée** : les 5 `ops ping` passent depuis le conteneur `ansible`.
+- Étape 3, partie 1 : `demo/seed.py` (idempotent, lancé dans le conteneur `ansible`, réutilise les connecteurs) : OpenProject (utilisateurs `cp.demo` et `admin.sys`, projet vide « Boulangerie Martin » / `boulangerie-martin` dont ils sont membres), NetBox (site `datacenter-demo`, type de cluster `proxmox`, cluster `cluster-demo`, champs personnalisés de VM `application` et `passbolt_link`), Director (templates `web`, `bdd`, `mutualise` avec `dummy`, ADR 0014, puis déploiement). Vérifié : 1re exécution crée tout, relance ne crée rien.
+- Étape 3, partie 2 : ossature des actions (`ops/actions/` : `errors.py`, `dry_run.py`, `read/find_project.py`) et action `write/store_secret.py` + `ops secret store <projet> <nom> --username --uri [--dry-run]` (mot de passe sur stdin). Dossier Passbolt par client partagé avec l'admin sys (ADR 0015). Nouvelles clés de config : `NETBOX_PUBLIC_URL`, `NETBOX_CLUSTER`, `PASSBOLT_SHARE_WITH_USERNAME`, `ICINGA_WEB_PUBLIC_URL`. Vérifié : dry-run, création (dossier + secret, permissions et secret chiffré pour ops et admin en base), relance sans doublon, projet inconnu → erreur claire.
+- Étape 3, partie 3 : action `write/create_vm.py` + `ops vm create <projet> <vm> --application [--dry-run]` ; lecture `read/find_client_secrets_link.py` (lien du dossier Passbolt du client, retrouvé par son nom : pas de valeur à faire passer entre commandes). Client = tenant NetBox (slug = identifiant du projet), créé si absent ; VM dans `NETBOX_CLUSTER`, statut actif, champs `application` et `passbolt_link`. Vérifié : dry-run, création, relance sans doublon, contenu NetBox.
+- Étape 3, partie 4 : action `write/create_host.py` + `ops host create <projet> <host> --address --vm-type web|bdd --hosting-mode dedicated|shared [--dry-run]`. Template = `mutualise` en mutualisé, sinon le type de VM. Variables du host : `openproject_project` et `client_name` (serviront au webhook du WF 3). Déploiement Director après création seulement. Vérifié : dry-run (dédié et mutualisé), création, relance sans doublon, host UP dans Icinga 2 (« VM simulée (web) »).
+- Étape 3, partie 5 : action `write/update_client_sheet.py` + `ops client-sheet update <projet> [--dry-run]`. La fiche est **calculée** (pas de paramètres) : VM du tenant dans NetBox (lien, application, statut), lien d'état Icinga si le host est supervisé, lien du dossier Passbolt ; écrite dans la description du projet seulement si elle change. Vérifié : dry-run (affiche la fiche), écriture, relance sans écriture, Markdown rendu en HTML (tableau + liens).
+- Étape 3, partie 6 : action `write/create_task.py` + `ops task create <projet> <titre> --summary --spent-hours --assignee [--dry-run]` : tâche du 1er type du projet, 1er statut fermé (« Clôturé »), datée du jour, assignée, récapitulatif en description, temps saisi au nom de l'assigné et rattaché à la tâche. Doublon détecté par titre exact, statuts fermés inclus. Nouvelle clé `OPENPROJECT_PUBLIC_URL`. Vérifié : dry-run, création (Clôturé, Alex Système, PT30M), relance sans doublon, assigné inconnu → erreur claire.
+- Étape 3, partie 7 : tests unitaires `tests/` (pytest, dépendance optionnelle `test`, installée par le conteneur `ansible`) : 18 tests, connecteurs mockés, config factice (le vrai `.env` n'est pas lu) — choix du template, durée ISO, fiche client, pas d'écriture en dry-run ni sur objet existant. Commandes du WF 1 et des tests dans le README.
+- **Étape 3 terminée** : 5 actions d'écriture du WF 1 avec `--dry-run` et idempotence, testées à la main sur le banc et par tests unitaires.
+
+- Étape 4 : `ansible/ansible.cfg` (inventaire localhost), rôle `ansible/roles/ops_sync` (defaults + tasks : 5 appels `ops` en `argv`, mot de passe sur stdin en `no_log`, `--check` ⇒ `--dry-run`, compte rendu final) et playbook `ansible/new_client.yml` (contrôle des paramètres, IP simulée stable dérivée du nom, mot de passe root généré, rapport `reports/<date>_create_vm_<vm>.txt` rendu au propriétaire du repo, puis `include_role: ops_sync`). Contrat du rôle : ADR 0016. Seed : 2e client vierge « Fromagerie Dupont » (`fromagerie-dupont`). Vérifié sur `fromagerie-dupont` vierge : `--check` n'écrit rien (ops en dry-run, pas de rapport) ; exécution réelle → secret Passbolt partagé, VM NetBox, host Icinga, fiche client, tâche clôturée 0,5 h, rapport ; relance → « rien à faire » partout (seul le rapport est réécrit).
+- **Étape 4 terminée** : critères de la section 9 atteints pour le WF 1 (un seul playbook depuis un projet vide, greffe en 3 lignes, dry-run, pas de doublon, pas de secret en clair).
+
+**Reste à faire, hors étape en cours** : heure des rapports simulés en UTC (fuseau du conteneur `ansible`), notée dans les limites du README.
+
+- Étape 5 : webhook `ops/webhook.py` (FastAPI, `POST /alerts/icinga`, jeton Bearer, corps en formulaire) dans le service compose `ops-webhook` (port 8000, non exposé). Actions `ops/actions/alert.py` (alerte + fichier d'état), `write/open_alert_task.py` (tâche « Panne : … » assignée à `ALERT_ASSIGNEE_LOGIN`, description client / host / sonde / état / message / lien Icinga) et `write/comment_alert_recovery.py` (commentaire, sans clôture). Icinga : `demo/icinga/notify-ops.sh` + `ops-notifications.conf` (règle sur les hosts qui ont `openproject_project`, rappel 1 min). Panne de démo : `demo/simulate-outage.sh <host> [--recover]`. Nouvelles clés : `ALERT_ASSIGNEE_LOGIN` (.env), `OPS_WEBHOOK_TOKEN` (demo/.env). ADR 0017 à 0020. 27 tests unitaires. Vérifié sur `vm-web-fd01` : panne → une tâche (Nouveau, Alex Système, Fromagerie Dupont) ; rappel 1 min plus tard → « déjà suivie » ; retour UP → commentaire, état vidé ; jeton absent ou faux → 401.
+- **Étape 5 terminée** : critère « une panne = une seule tâche, retour OK = commentaire » atteint.
+
+- Correctif (trouvé en répétant le scénario) : `ops client-sheet update` échouait (NetBox 400) pour un client sans tenant NetBox, donc `ansible-playbook --check` échouait sur un client vierge. Le tenant est maintenant cherché d'abord : absent ⇒ aucun serveur. Test unitaire ajouté (28 tests).
+
+- Étape 6 : `demo/SCENARIO.md` (préparation, puis 9 temps sur ≈ 10-11 min : problème, point de départ, greffe en 3 lignes, `--check`, exécution, tour des outils, relance sans doublon, panne et retour à la normale, conclusion ; tableau de dépannage). Client de démo **Garage Lambert** (`garage-lambert`, VM `vm-web-gl01`), créé à la main dans OpenProject pendant la préparation, comme le ferait le CP. Répété sur des projets jetables (`repetition-scenario`, `repetition-scenario-2`, restés sur le banc) : playbook ≈ 15 s, tâche de panne en ≈ 6 s. Lien vers le scénario en tête du README.
+- **Étape 6 terminée.**
+
+- Étape 7, WF 4 : playbook `ansible/deactivate_client.yml -e project=<id>`.
+  - Lecture `ops vm list <projet>` (JSON). Le mode d'hébergement est déduit du template Director (ADR 0022).
+  - Arrêt simulé de l'hébergement, pour les VM pas encore offline seulement : snapshot puis extinction en dédié, coupure du vhost en mutualisé. Un rapport `reports/<date>_deactivate_<vm>.txt` est écrit.
+  - Commandes appelées dans l'ordre, une par outil et à l'échelle du client : `ops vm offline`, `ops host disable` (désactivation Director puis déploiement), `ops secret archive` (dossier client déplacé dans « Archives », partagé avec l'admin seul, ADR 0023), `ops client mark-inactive` (champ NetBox `inactive_since`, ADR 0021), `ops client-sheet update` (bandeau « Client inactif depuis le … », host désactivé = non supervisé), `ops task create`, puis `ops client archive` en dernier.
+  - Code : lecture partagée `read/find_client_inventory.py` (tenant + VM, reprend le correctif du tenant absent) ; nouveaux appels `update_object` (NetBox), `disable_host` (Director), `move_folder` (Passbolt) et `archive_project` (OpenProject).
+  - Seed : champ `inactive_since` sur les tenants.
+  - `ops task create` sur un projet archivé répond « rien à faire » : OpenProject refuse d'en lister les tâches (403), et la tâche du WF 4 est créée avant l'archivage.
+  - Bonus dans `SCENARIO.md`. 32 tests unitaires.
+  - Vérifié sur `repetition-scenario` :
+    - `--check` n'écrit rien ;
+    - exécution réelle : VM offline, host absent d'Icinga 2 (404), dossier rangé dans « Archives » pour ops comme pour l'admin (vérifié en base), client inactif, fiche avec bandeau, tâche clôturée de 0,25 h, projet archivé ;
+    - relance : « rien à faire » partout.
+- **WF 4 terminé.**
+
+- Étape 7, WF 2 cas 3 : playbook `ansible/htaccess.yml -e project=<id> -e task=<n°> -e site=<URL>`.
+  - Paramètre `site` ajouté au brief (ADR 0024).
+  - Étapes : mot de passe généré en `no_log` ; `ops secret store` (« htaccess <site> », sur stdin) ; htaccess simulé et rapport `reports/<date>_htaccess_<projet>_<tâche>.txt`, uniquement si le secret vient d'être créé ; puis `ops task close`.
+  - Nouvelle action `write/close_task.py` + `ops task close <projet> <n°> --comment --spent-hours --assignee [--dry-run]` : refuse une tâche d'un autre client ; commentaire, puis temps, puis statut fermé (lockVersion relu) ; une tâche déjà fermée n'est pas touchée.
+  - 35 tests unitaires.
+  - Vérifié sur `fromagerie-dupont` : `--check` n'écrit rien ; exécution réelle (secret Passbolt, rapport, tâche 44 clôturée avec PT15M) ; relance sans effet ; tâche inconnue ou d'un autre client → erreur claire.
+  - Bug corrigé en route : le lien du commentaire pointait sur le site au lieu de Passbolt. Le commentaire de la tâche 44 garde ce mauvais lien ; la tâche 45, refaite après correction, a le bon.
+- **Étape 7 terminée** (WF 4 et WF 2 cas 3). Les cas 1 et 2 du WF 2 (`ops tache maj`, `ops doc ecrire` pour Claude Code via BookStack) restent à faire si besoin.
+
+- README : section « Hors périmètre et questions en suspens ». Elle reprend la section 10 du brief (dont la surcouche MCP), les cas 1 et 2 du WF 2 et les limites connues du POC, avec leurs ADR.
+
+- Relecture d'ensemble de la branche :
+  - pas de bug trouvé dans le code ;
+  - aucun secret dans l'historique git (`.env`, clé Passbolt, phrase de passe, valeurs des jetons) ;
+  - docstrings présentes partout dans `ops/` ;
+  - correction : le README utilisait une commande inexistante (`generate-password`), remplacée par `openssl rand -base64 18` (vérifié dans le conteneur).
+
+- Décision : pas de docstring sur les fonctions de test, leur nom suffit (ADR 0025, exception ajoutée au `CLAUDE.md`).
+
+**Prochaine étape : points ouverts de la relecture (ordre du WF 4, nom de VM unique par client, libellés OpenProject du scénario, cases de la section 9), à décider.**
+
+**Décisions** : toutes tracées dans [`docs/adr/`](docs/adr/README.md), un fichier par décision (y compris les décisions remplacées). Organisation du travail : une même branche `feat/project_init` pour le banc, la mise en place des outils et les étapes 2 à 5.

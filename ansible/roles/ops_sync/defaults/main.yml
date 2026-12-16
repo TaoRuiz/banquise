@@ -1,0 +1,35 @@
+# Paramètres du rôle ops_sync.
+#
+# Par défaut, ils reprennent les variables usuelles des playbooks
+# (project, vm_name…) : un playbook qui les définit déjà n'a qu'à inclure le
+# rôle, sans rien déclarer de plus. Chaque valeur reste surchargeable.
+
+# Identifiant du projet OpenProject du client (créé avant le playbook).
+ops_sync_project: "{{ project }}"
+
+# VM mise en service.
+ops_sync_vm_name: "{{ vm_name }}"
+ops_sync_vm_address: "{{ vm_address }}"
+ops_sync_vm_type: "{{ vm_type }}"
+ops_sync_hosting_mode: "{{ hosting_mode }}"
+ops_sync_application: "{{ application }}"
+
+# Secrets générés par le playbook, à ranger dans Passbolt. Liste d'objets
+# {name, username, uri, password} ; les mots de passe ne sont jamais affichés
+# ni passés en argument (entrée standard de ops, tâches en no_log).
+ops_sync_secrets: []
+
+# Tâche OpenProject qui trace l'intervention.
+ops_sync_task_subject: "Mise en service de {{ ops_sync_vm_name }}"
+ops_sync_assignee: "{{ assignee | default('admin.sys') }}"
+ops_sync_spent_hours: "{{ spent_hours | default(0.5) }}"
+ops_sync_task_summary: |
+  Intervention automatisée (playbook « {{ ansible_play_name }} ») :
+  - VM {{ ops_sync_vm_name }} ({{ ops_sync_vm_type }}, {{ ops_sync_hosting_mode }}), adresse {{ ops_sync_vm_address }}
+  - {{ ops_sync_secrets | length }} secret(s) rangé(s) dans Passbolt
+  - VM inscrite dans NetBox, host supervisé dans Icinga
+  - Fiche client mise à jour
+
+# En mode --check, ops est appelé avec --dry-run : il affiche les écritures
+# prévues sans rien écrire.
+ops_sync_dry_run: "{{ ansible_check_mode }}"
